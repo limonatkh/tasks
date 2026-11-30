@@ -18,7 +18,8 @@ class DesktopPlatform : Platform {
     /** Repository already runs one change at a time (its own lock), and the store is in memory: nothing more to do. */
     override suspend fun <T> transaction(block: suspend () -> T): T = block()
 
-    override fun pomoAlarm(end: Long) {}
+    /** The focus timer's end: a Windows notification then, and the session is counted (Notifier). */
+    override fun pomoAlarm(end: Long) { Notifier.pomoEnd = end }
     /** The computer has no alarm clock: a Windows notification shows when a task's time comes (MoreScreens.kt). */
     override fun rescheduleAlarms(tasks: List<Task>, settings: Settings) = Notifier.update(tasks, settings)
     override fun updateWidget(todays: List<Task>, settings: Settings) {}

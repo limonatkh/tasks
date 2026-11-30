@@ -33,6 +33,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.key.isCtrlPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
@@ -73,15 +76,20 @@ fun main(args: Array<String>) = application {
     val sync = remember { DesktopSync(repo, store, prefs, pending) }
     remember { Notifier.start() }
     val dataFile = remember { File(platform.filesDir, "data.json") }
+    // The window opens where it was closed, at the same size (kept in sync.json, this computer only).
+    val win = remember { WindowMemory.restore(prefs) }
     Window(
+        icon = androidx.compose.ui.res.painterResource("icon.png"),
         // The file is normally written a moment after each change; closing writes it now, so the last change is kept.
         onCloseRequest = {
+            WindowMemory.save(prefs, win)
             if (Loaded.done) runCatching { kotlinx.coroutines.runBlocking(Dispatchers.IO) { saveAtomically(dataFile, repo.backup()) } }
             prefs.flush()
             exitApplication()
         },
         title = "رحلة اليوم",
-        state = rememberWindowState(width = 1440.dp, height = 900.dp),
+        state = win,
+        onPreviewKeyEvent = { Shortcuts.handle(it) },
     ) {
         App(repo, store, sync, dataFile, args.firstOrNull())
     }
@@ -168,7 +176,9 @@ fun App(repo: Repository, store: MemoryStore, sync: DesktopSync?, dataFile: File
         )
     } }
 
-    var tab by remember { mutableIntStateOf(startTab?.toIntOrNull() ?: 0) }
+    var tab by DeskNav.tab
+    LaunchedEffect(Unit) { startTab?.toIntOrNull()?.let { tab = it } }
+    LaunchedEffect(Unit) { Shortcuts.syncNow = { if (sync != null) scope.launch { withContext(Dispatchers.IO) { runCatching { sync.syncNow() } } } } }
     var panelFor by remember { mutableStateOf<Task?>(null) }
     var syncOpen by remember { mutableStateOf(false) }
     // Everything that opens over the page sits inside the Shell, so it gets the app's theme and right-to-left.
@@ -216,6 +226,7 @@ fun Shell(
             if (DeskNav.settings.value) SettingsPanel(desk, act) { DeskNav.settings.value = false }
             DeskNav.goal.value?.let { g -> GoalEditor(desk.goals.firstOrNull { it.id == g.id } ?: g, desk, act) { DeskNav.goal.value = null } }
             if (DeskNav.creatingGoal.value) GoalEditor(null, desk, act) { DeskNav.creatingGoal.value = false }
+            if (DeskNav.routine.value) RoutinePanel(desk, act) { DeskNav.routine.value = false }
         }
     }
 }
@@ -305,8 +316,57 @@ object DeskNav {
     val settings = androidx.compose.runtime.mutableStateOf(false)
     val goal = androidx.compose.runtime.mutableStateOf<Goal?>(null)
     val creatingGoal = androidx.compose.runtime.mutableStateOf(false)
+    val routine = androidx.compose.runtime.mutableStateOf(false)
     /** Planning opens on the month (only the pictures in Shots.kt use it). */
     var monthFirst = false
+    /** The chosen section of the rail: 0 today, 1 planning, 2 goals, 3 review. */
+    val tab = androidx.compose.runtime.mutableIntStateOf(0)
     /** Opens a backup file, asking first when paired (set by App). */
     var openBackup: () -> Unit = {}
+}
+
+/** Where the window was and how big, between runs. */
+object WindowMemory {
+    fun restore(prefs: SyncPrefs): androidx.compose.ui.window.WindowState {
+        val v = prefs.get("window")?.split(',')?.mapNotNull { it.toIntOrNull() }
+        val max = prefs.get("windowMax") == "1"
+        return if (v != null && v.size == 4 && v[2] >= 800 && v[3] >= 560)
+            androidx.compose.ui.window.WindowState(
+                placement = if (max) androidx.compose.ui.window.WindowPlacement.Maximized else androidx.compose.ui.window.WindowPlacement.Floating,
+                position = androidx.compose.ui.window.WindowPosition(v[0].dp, v[1].dp), size = androidx.compose.ui.unit.DpSize(v[2].dp, v[3].dp))
+        else androidx.compose.ui.window.WindowState(size = androidx.compose.ui.unit.DpSize(1440.dp, 900.dp),
+            position = androidx.compose.ui.window.WindowPosition(Alignment.Center))
+    }
+
+    fun save(prefs: SyncPrefs, w: androidx.compose.ui.window.WindowState) {
+        prefs.set("windowMax", if (w.placement == androidx.compose.ui.window.WindowPlacement.Maximized) "1" else "0")
+        val pos = w.position
+        if (w.placement == androidx.compose.ui.window.WindowPlacement.Floating && pos is androidx.compose.ui.window.WindowPosition.Absolute)
+            prefs.set("window", listOf(pos.x.value, pos.y.value, w.size.width.value, w.size.height.value).joinToString(",") { it.toInt().toString() })
+    }
+}
+
+/**
+ * Keyboard: Ctrl+N new task, Ctrl+1…4 the four sections, F5 sync now, Ctrl+, settings.
+ * Ctrl is used so typing in a field never triggers them.
+ */
+object Shortcuts {
+    var syncNow: () -> Unit = {}
+
+    fun handle(e: androidx.compose.ui.input.key.KeyEvent): Boolean {
+        if (e.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return false
+        val k = e.key
+        if (k == androidx.compose.ui.input.key.Key.F5) { syncNow(); return true }
+        if (!e.isCtrlPressed) return false
+        when (k) {
+            androidx.compose.ui.input.key.Key.N -> DeskNav.creating.value = true
+            androidx.compose.ui.input.key.Key.One, androidx.compose.ui.input.key.Key.NumPad1 -> DeskNav.tab.intValue = 0
+            androidx.compose.ui.input.key.Key.Two, androidx.compose.ui.input.key.Key.NumPad2 -> DeskNav.tab.intValue = 1
+            androidx.compose.ui.input.key.Key.Three, androidx.compose.ui.input.key.Key.NumPad3 -> DeskNav.tab.intValue = 2
+            androidx.compose.ui.input.key.Key.Four, androidx.compose.ui.input.key.Key.NumPad4 -> DeskNav.tab.intValue = 3
+            androidx.compose.ui.input.key.Key.Comma -> DeskNav.settings.value = true
+            else -> return false
+        }
+        return true
+    }
 }

@@ -141,6 +141,8 @@ fun SettingsPanel(d: Desk, act: (suspend () -> Unit) -> Unit, close: () -> Unit)
         Muted("النقاط بتنحسب من سجلّك الحقيقي. إطفاؤها بيخفيها وما بيمسح إشي.")
         Text("التنبيهات", style = MaterialTheme.typography.labelLarge)
         Muted(if (java.awt.SystemTray.isSupported()) "بيطلعلك تنبيه من ويندوز لما يجي وقت مهمة، والبرنامج مفتوح." else "ويندوز ما بيسمح بالتنبيهات هون.")
+        Text("اختصارات", style = MaterialTheme.typography.labelLarge)
+        Muted("Ctrl+N مهمة جديدة · Ctrl+1 إلى Ctrl+4 الأقسام · F5 مزامنة هلأ · Esc يسكّر اللوحة")
         Muted("الإصدار ${DesktopVersion.name}")
     }
 }
@@ -156,7 +158,7 @@ private fun TimeRow(label: String, minute: Int, set: (Int) -> Unit) {
     }
 }
 
-object DesktopVersion { const val name = "1.2.1" }
+object DesktopVersion { const val name = "1.3.0" }
 
 // ---------------------------------------------------------------- Add / edit a task
 
@@ -228,6 +230,9 @@ object Notifier {
 
     fun update(list: List<Task>, s: Settings) { tasks = list; settings = s }
 
+    /** When the running focus session ends (0 = none). */
+    @Volatile var pomoEnd = 0L
+
     fun start() {
         Thread({
             while (true) {
@@ -238,6 +243,12 @@ object Notifier {
     }
 
     private fun tick(now: Long) {
+        val end = pomoEnd
+        if (end in 1..now) {
+            pomoEnd = 0
+            tray?.displayMessage("خلصت جلسة التركيز", "25 دقيقة. خذ استراحة قصيرة.", java.awt.TrayIcon.MessageType.INFO)
+            Repository.instance?.let { r -> kotlinx.coroutines.runBlocking { runCatching { r.pomoCheck() } } }
+        }
         if (settings?.alarms == false) return
         tasks.filter { it.open && it.planned in (now - 60_000)..now }.forEach { t ->
             val key = "${t.id}@${t.planned}"
@@ -284,5 +295,114 @@ fun GoalEditor(g: Goal?, d: Desk, act: (suspend () -> Unit) -> Unit, close: () -
             close()
         }, Modifier.fillMaxWidth(), enabled = ok)
         if (g != null) TextButton(onClick = { act { repo.deleteGoal(g.id) }; close() }) { Text("حذف الهدف", color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+// ---------------------------------------------------------------- Routine (repeating tasks)
+
+/** Days in the order the week reads here (Saturday first), with their bit in Rule.weekdays (bit 0 = Monday). */
+private val weekBits = listOf("سبت" to 5, "أحد" to 6, "اثنين" to 0, "ثلاثاء" to 1, "أربعاء" to 2, "خميس" to 3, "جمعة" to 4)
+
+fun repeatLabel(r: Rule): String = when {
+    r.weekdays == 0 && r.everyHours == 24 -> "كل يوم"
+    r.weekdays == 0 -> if (r.everyHours % 24 == 0) "كل ${r.everyHours / 24} أيام" else "كل ${r.everyHours} ساعة"
+    r.weekdays == 0x7F -> "كل يوم"
+    else -> weekBits.filter { (_, b) -> r.weekdays and (1 shl b) != 0 }.joinToString("، ") { it.first }
+}
+
+/** Every repeating task: what it is, how long, which days; a click edits it. */
+@Composable
+fun RoutinePanel(d: Desk, act: (suspend () -> Unit) -> Unit, close: () -> Unit) {
+    var editing by remember { mutableStateOf<Rule?>(null) }
+    var creating by remember { mutableStateOf(false) }
+    Sheet("الروتين", close) {
+        Muted("المهام اللي بتتكرر. التعديل هون بيتزامن مع الجوال.")
+        Action("+ روتين جديد", { creating = true }, Modifier.fillMaxWidth())
+        d.rules.sortedWith(compareBy({ !it.active }, { it.title })).forEach { r ->
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Tones.soft).clickable { editing = r }.padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp),
+            ) {
+                DomainTile(domainOf(r.category, d.settings.icons[r.id]), 36.dp, done = !r.active)
+                Column(Modifier.weight(1f)) {
+                    Text(r.title, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = if (r.active) Tones.ink else Tones.muted)
+                    Text(durLabel(r.minutes) + " · " + repeatLabel(r) + if (r.active) "" else " · موقّف", fontSize = 13.sp, color = Tones.muted)
+                }
+            }
+        }
+    }
+    editing?.let { r -> RuleEditor(d.rules.firstOrNull { it.id == r.id } ?: r, d, act) { editing = null } }
+    if (creating) RuleEditor(null, d, act) { creating = false }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun RuleEditor(r: Rule?, d: Desk, act: (suspend () -> Unit) -> Unit, close: () -> Unit) {
+    val repo = Repository.instance!!
+    var title by remember { mutableStateOf(r?.title ?: "") }
+    var minutes by remember { mutableStateOf((r?.minutes ?: 30).toString()) }
+    var days by remember { mutableStateOf(r?.weekdays ?: 0) }
+    var group by remember { mutableStateOf(r?.category ?: "other") }
+    var active by remember { mutableStateOf(r?.active ?: true) }
+    val mins = minutes.toIntOrNull() ?: 0
+    val ok = Maths.valid(title.trim(), mins)
+    Sheet(if (r == null) "روتين جديد" else "تعديل الروتين", close) {
+        OutlinedTextField(title, { title = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text("المدة بالدقائق") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Text("الأيام", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = days == 0, onClick = { days = 0 }, label = { Text("كل يوم") })
+            weekBits.forEach { (name, bit) ->
+                val on = days and (1 shl bit) != 0
+                FilterChip(selected = on, onClick = { days = days xor (1 shl bit) }, label = { Text(name) })
+            }
+        }
+        if (r != null && r.weekdays == 0 && r.everyHours != 24 && days == 0) Muted("هالروتين بيتكرر ${repeatLabel(r)}، وبيضل هيك إذا ما اخترت أيام.")
+        Text("المجموعة", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            d.settings.groups.forEach { g -> FilterChip(selected = group == g.key, onClick = { group = g.key }, label = { Text(g.name) }) }
+        }
+        SwitchRow("شغّال", active) { active = it }
+        Action(if (r == null) "أضف" else "احفظ", {
+            val rule = (r ?: Rule(title = title.trim(), minutes = mins, anchorDay = d.today.toString()))
+                .copy(title = title.trim(), minutes = mins, weekdays = if (days == 0x7F) 0 else days, category = group, active = active,
+                    everyHours = if (days != 0 || r == null) 24 else r.everyHours)
+            act { repo.saveRule(rule) }
+            close()
+        }, Modifier.fillMaxWidth(), enabled = ok)
+        if (r != null) TextButton(onClick = { act { repo.deleteRule(r.id) }; close() }) { Text("حذف الروتين", color = MaterialTheme.colorScheme.error) }
+    }
+}
+
+// ---------------------------------------------------------------- Focus timer (25 minutes)
+
+/** The focus timer: the same 25-minute sessions as the phone, saved in the same place, so both show it. */
+@Composable
+fun FocusCard(d: Desk, act: (suspend () -> Unit) -> Unit) {
+    val repo = Repository.instance!!
+    val st = remember(d.meta["pomo"]) { runCatching { org.json.JSONObject(d.meta["pomo"] ?: "{}") }.getOrDefault(org.json.JSONObject()) }
+    val end = st.optLong("end"); val left = st.optLong("left", Repository.POMO_MS)
+    val running = end > 0
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
+    androidx.compose.runtime.LaunchedEffect(running) { while (running) { now = System.currentTimeMillis(); kotlinx.coroutines.delay(1000) } }
+    val remaining = if (running) (end - now).coerceAtLeast(0) else left
+    val task = st.optString("task").takeIf { it.isNotBlank() }?.let { id -> d.tasks.firstOrNull { it.id == id } }
+    val sessions = runCatching { org.json.JSONArray(d.meta["pomo:${d.today}"] ?: "[]").length() }.getOrDefault(0)
+    Column(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(26.dp)).background(MaterialTheme.colorScheme.surface).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("تركيز", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 20.sp, modifier = Modifier.weight(1f))
+            if (sessions > 0) Text("${ar(sessions)} جلسات اليوم", fontSize = 13.sp, color = Tones.muted)
+        }
+        Text("%02d:%02d".format(remaining / 60_000, (remaining / 1000) % 60), fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 40.sp,
+            color = if (running) warmText() else Tones.ink)
+        if (task != null) Text("على: ${task.title}", fontSize = 14.sp, color = Tones.muted)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (running) Secondary("إيقاف مؤقت", { act { repo.pomo("pause") } }, Modifier.weight(1f))
+            else Secondary(if (left < Repository.POMO_MS) "كمّل" else "ابدأ 25 د", { act { repo.pomo("start") } }, Modifier.weight(1f))
+            if (running || left < Repository.POMO_MS) Secondary("إنهاء", { act { repo.pomo("reset") } }, Modifier.weight(1f))
+        }
     }
 }

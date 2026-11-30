@@ -111,6 +111,7 @@ fun TodayScreen(d: Desk, repo: Repository, act: (suspend () -> Unit) -> Unit, op
             Column(Modifier.widthIn(min = 320.dp, max = 420.dp).fillMaxHeight().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 val next = todays.firstOrNull { it.running } ?: todays.firstOrNull { it.open && keyOf(it, s) == nowKey } ?: todays.firstOrNull { it.open }
                 if (next != null) NowCard(next, d, act, open)
+                FocusCard(d, act)
                 DayNumbers(todays, sum, d)
             }
         }
@@ -170,8 +171,10 @@ private fun NowCard(t: Task, d: Desk, act: (suspend () -> Unit) -> Unit, open: (
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            if (!t.running) Action("ابدأ", { act { repo.startNow(t.id) } }, Modifier.weight(1f))
-            else {
+            if (!t.running) {
+                Action("ابدأ", { act { repo.startNow(t.id) } }, Modifier.weight(1f))
+                Secondary("تركيز 25 د", { act { repo.focus(t.id) } }, Modifier.weight(1f))
+            } else {
                 Action("✓ خلصت", { act { repo.finish(t.id) } }, Modifier.weight(1f))
                 Secondary("إيقاف مؤقت", { act { repo.timer(t.id) } }, Modifier.weight(1f))
             }
@@ -230,6 +233,7 @@ fun WeekScreen(d: Desk, repo: Repository, act: (suspend () -> Unit) -> Unit, ope
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         Column(Modifier.fillMaxSize()) {
             PageHeader("التخطيط", if (month) "الشهر كامل · اضغط على يوم لتفتح أسبوعه" else "الأسبوع كامل قدامك · اسحب المهام بين الأيام والأوقات", actions = {
+                HeaderButton("الروتين", { DeskNav.routine.value = true }) { Text("↻", color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.Bold) }
                 Segmented(listOf("الأسبوع", "الشهر"), if (month) 1 else 0, Modifier.width(220.dp)) { month = it == 1 }
                 HeaderButton("الأسبوع اللي قبل", { offsetWeeks-- }) { Text("→", color = Color.White, fontSize = 20.sp) }
                 Text("${days.first().dayOfMonth} – ${days.last().dayOfMonth} ${monthLabel(java.time.YearMonth.from(days.last()))}", color = Color.White, fontWeight = FontWeight.Bold)

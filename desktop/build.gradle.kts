@@ -57,7 +57,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
             packageName = "SmartLifePlanner"
-            packageVersion = "1.2.1"
+            packageVersion = "1.3.0"
             description = "رحلة اليوم"
             vendor = "Smart Life Planner"
             windows {
@@ -79,3 +79,48 @@ tasks.register<JavaExec>("shots") {
     classpath = sourceSets["main"].runtimeClasspath
     args(layout.buildDirectory.dir("shots").get().asFile.absolutePath)
 }
+
+// The app's icon: «نور» on the sky-blue tile, drawn here with the same shapes as the phone's launcher icon
+// (DESIGN.md: 200×200 box, the lantern's 160×180 body at (20, 10)). Makes icon.png (window) and app.ico (installer).
+val appIcon by tasks.registering {
+    val dir = layout.buildDirectory.dir("generated/icon")
+    outputs.dir(dir)
+    doLast {
+        System.setProperty("java.awt.headless", "true")
+        fun draw(size: Int): java.awt.image.BufferedImage {
+            val img = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+            val g = img.createGraphics()
+            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
+            g.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE)
+            g.scale(size / 200.0, size / 200.0)
+            g.color = java.awt.Color(0x2F56D9); g.fill(java.awt.geom.RoundRectangle2D.Double(0.0, 0.0, 200.0, 200.0, 56.0, 56.0))
+            g.translate(20.0, 12.0)
+            val ink = java.awt.Color(0x1C2340)
+            g.stroke = java.awt.BasicStroke(8f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
+            fun shape(s: java.awt.Shape, fill: Int) { g.color = java.awt.Color(fill); g.fill(s); g.color = ink; g.draw(s) }
+            val cap = java.awt.geom.Path2D.Double().apply { moveTo(56.0, 40.0); lineTo(104.0, 40.0); lineTo(96.0, 24.0); lineTo(64.0, 24.0); closePath() }
+            shape(cap, 0xFFB020)
+            shape(java.awt.geom.RoundRectangle2D.Double(34.0, 40.0, 92.0, 114.0, 60.0, 60.0), 0xFF8A3D)
+            shape(java.awt.geom.RoundRectangle2D.Double(50.0, 58.0, 60.0, 72.0, 44.0, 44.0), 0xFFE08A)
+            g.color = ink
+            g.fill(java.awt.geom.Ellipse2D.Double(62.0, 84.0, 12.0, 16.0)); g.fill(java.awt.geom.Ellipse2D.Double(86.0, 84.0, 12.0, 16.0))
+            g.draw(java.awt.geom.QuadCurve2D.Double(70.0, 106.0, 80.0, 118.0, 90.0, 106.0))
+            shape(java.awt.geom.RoundRectangle2D.Double(46.0, 152.0, 68.0, 16.0, 16.0, 16.0), 0xFFB020)
+            g.dispose()
+            return img
+        }
+        val out = dir.get().asFile.apply { mkdirs() }
+        File(out, "res").mkdirs()
+        javax.imageio.ImageIO.write(draw(256), "png", File(out, "res/icon.png"))
+        // A Windows .ico holding one 256×256 PNG.
+        val png = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(draw(256), "png", it) }.toByteArray()
+        val ico = java.nio.ByteBuffer.allocate(22 + png.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        ico.putShort(0).putShort(1).putShort(1)
+        ico.put(0).put(0).put(0).put(0).putShort(1).putShort(32).putInt(png.size).putInt(22)
+        ico.put(png)
+        File(out, "app.ico").writeBytes(ico.array())
+    }
+}
+sourceSets.main { resources.srcDir(files(layout.buildDirectory.dir("generated/icon/res")).builtBy(appIcon)) }
+compose.desktop.application.nativeDistributions.windows.iconFile.set(layout.buildDirectory.file("generated/icon/app.ico"))
+tasks.matching { it.name.startsWith("package") || it.name.startsWith("createDistributable") }.configureEach { dependsOn(appIcon) }
