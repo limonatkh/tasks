@@ -156,7 +156,7 @@ private fun TimeRow(label: String, minute: Int, set: (Int) -> Unit) {
     }
 }
 
-object DesktopVersion { const val name = "1.1.0" }
+object DesktopVersion { const val name = "1.2.0" }
 
 // ---------------------------------------------------------------- Add / edit a task
 
@@ -243,5 +243,46 @@ object Notifier {
             val key = "${t.id}@${t.planned}"
             if (shown.add(key)) tray?.displayMessage("هلأ: ${t.title}", durLabel(t.minutes), java.awt.TrayIcon.MessageType.INFO)
         }
+    }
+}
+
+// ---------------------------------------------------------------- Add / edit a goal
+
+/** New goal ([g] null) or editing one: name, unit, where it is now, the target, and whether less is better. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun GoalEditor(g: Goal?, d: Desk, act: (suspend () -> Unit) -> Unit, close: () -> Unit) {
+    val repo = Repository.instance!!
+    var name by remember { mutableStateOf(g?.name ?: "") }
+    var unit by remember { mutableStateOf(g?.unit ?: "") }
+    var current by remember { mutableStateOf(g?.current?.let { num(it) } ?: "0") }
+    var target by remember { mutableStateOf(g?.reference?.let { num(it) } ?: "") }
+    var lower by remember { mutableStateOf(g?.lower ?: false) }
+    var group by remember { mutableStateOf(g?.category?.ifBlank { null } ?: "other") }
+    val cur = current.replace(',', '.').toDoubleOrNull()
+    val tgt = target.replace(',', '.').toDoubleOrNull()
+    val ok = name.isNotBlank() && cur != null && tgt != null && tgt != cur
+    Sheet(if (g == null) "هدف جديد" else "تعديل الهدف", close) {
+        OutlinedTextField(name, { name = it }, label = { Text("الهدف") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(unit, { unit = it }, label = { Text("الوحدة (صفحة، كغ، حلقة…)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            OutlinedTextField(current, { current = it }, label = { Text("وين إنت هلأ") }, singleLine = true, modifier = Modifier.weight(1f))
+            OutlinedTextField(target, { target = it }, label = { Text("الهدف النهائي") }, singleLine = true, modifier = Modifier.weight(1f))
+        }
+        SwitchRow("الأقل أحسن (متل الوزن أو الوقت)", lower) { lower = it }
+        Text("المجموعة", style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            d.settings.groups.forEach { gr -> FilterChip(selected = group == gr.key, onClick = { group = gr.key }, label = { Text(gr.name) }) }
+        }
+        if (g != null) Muted("تغيير «وين إنت هلأ» بيتسجّل كقراءة جديدة بتاريخ اليوم، فبيبيّن بطريق الهدف.")
+        Action(if (g == null) "أضف الهدف" else "احفظ", {
+            val c = cur ?: return@Action; val t = tgt ?: return@Action
+            act {
+                if (g == null) repo.addGoal(Goal(id = java.util.UUID.randomUUID().toString(), name = name.trim(), category = group, current = c, reference = t, unit = unit.trim(), lower = lower), null)
+                else repo.goal(g.copy(name = name.trim(), category = group, current = c, reference = t, unit = unit.trim(), lower = lower), logValue = true)
+            }
+            close()
+        }, Modifier.fillMaxWidth(), enabled = ok)
+        if (g != null) TextButton(onClick = { act { repo.deleteGoal(g.id) }; close() }) { Text("حذف الهدف", color = MaterialTheme.colorScheme.error) }
     }
 }

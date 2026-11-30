@@ -61,5 +61,7 @@ fun main(args: Array<String>) {
     shot("5-review", 3)
     DeskNav.creating.value = true; shot("6-new-task", 0); DeskNav.creating.value = false
     DeskNav.settings.value = true; shot("7-settings", 0); DeskNav.settings.value = false
+    DeskNav.creatingGoal.value = true; shot("8-new-goal", 2); DeskNav.creatingGoal.value = false
+    DeskNav.monthFirst = true; shot("9-month", 1); DeskNav.monthFirst = false
     kotlin.system.exitProcess(0)
 }

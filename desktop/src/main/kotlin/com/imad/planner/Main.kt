@@ -181,6 +181,8 @@ fun Shell(
             DeskNav.editor.value?.let { t -> TaskEditor(desk.tasks.firstOrNull { it.id == t.id } ?: t, desk, act) { DeskNav.editor.value = null } }
             if (DeskNav.creating.value) TaskEditor(null, desk, act) { DeskNav.creating.value = false }
             if (DeskNav.settings.value) SettingsPanel(desk, act) { DeskNav.settings.value = false }
+            DeskNav.goal.value?.let { g -> GoalEditor(desk.goals.firstOrNull { it.id == g.id } ?: g, desk, act) { DeskNav.goal.value = null } }
+            if (DeskNav.creatingGoal.value) GoalEditor(null, desk, act) { DeskNav.creatingGoal.value = false }
         }
     }
 }
@@ -265,4 +267,8 @@ object DeskNav {
     val editor = androidx.compose.runtime.mutableStateOf<Task?>(null)
     val creating = androidx.compose.runtime.mutableStateOf(false)
     val settings = androidx.compose.runtime.mutableStateOf(false)
+    val goal = androidx.compose.runtime.mutableStateOf<Goal?>(null)
+    val creatingGoal = androidx.compose.runtime.mutableStateOf(false)
+    /** Planning opens on the month (only the pictures in Shots.kt use it). */
+    var monthFirst = false
 }

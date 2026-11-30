@@ -212,6 +212,7 @@ private fun Stat(value: String, label: String, modifier: Modifier = Modifier, bg
 @Composable
 fun WeekScreen(d: Desk, repo: Repository, act: (suspend () -> Unit) -> Unit, open: (Task) -> Unit) {
     var offsetWeeks by remember { mutableIntStateOf(0) }
+    var month by remember { mutableStateOf(DeskNav.monthFirst) }
     val start = PlanMath.startOfWeek(d.today).plusWeeks(offsetWeeks.toLong())
     val days = (0..6).map { start.plusDays(it.toLong()) }
     val keys = Prayer.keys
@@ -223,11 +224,16 @@ fun WeekScreen(d: Desk, repo: Repository, act: (suspend () -> Unit) -> Unit, ope
 
     Box(Modifier.fillMaxSize().onGloballyPositioned { origin = it.positionInRoot() }) {
         Column(Modifier.fillMaxSize()) {
-            PageHeader("التخطيط", "الأسبوع كامل قدامك · اسحب المهام بين الأيام والأوقات", actions = {
+            PageHeader("التخطيط", if (month) "الشهر كامل · اضغط على يوم لتفتح أسبوعه" else "الأسبوع كامل قدامك · اسحب المهام بين الأيام والأوقات", actions = {
+                Segmented(listOf("الأسبوع", "الشهر"), if (month) 1 else 0, Modifier.width(220.dp)) { month = it == 1 }
                 HeaderButton("الأسبوع اللي قبل", { offsetWeeks-- }) { Text("→", color = Color.White, fontSize = 20.sp) }
                 Text("${days.first().dayOfMonth} – ${days.last().dayOfMonth} ${monthLabel(java.time.YearMonth.from(days.last()))}", color = Color.White, fontWeight = FontWeight.Bold)
                 HeaderButton("الأسبوع الجاي", { offsetWeeks++ }) { Text("←", color = Color.White, fontSize = 20.sp) }
             })
+            if (month) MonthGrid(d, days.first()) { picked ->
+                offsetWeeks = (java.time.temporal.ChronoUnit.DAYS.between(PlanMath.startOfWeek(d.today), PlanMath.startOfWeek(picked)) / 7).toInt()
+                month = false
+            } else
             Row(Modifier.fillMaxSize().padding(20.dp).horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 days.forEach { day ->
                     val today = day == d.today
@@ -323,9 +329,25 @@ private fun ChipBody(t: Task, d: Desk, modifier: Modifier) {
 fun GoalsScreen(d: Desk) {
     val sum = remember(d.tasks, d.goals, d.logs) { Progress.summary(d.tasks, d.goals, d.logs, d.settings, d.today, d.now) }
     Column(Modifier.fillMaxSize()) {
-        PageHeader("الأهداف", "السنة وطريق كل هدف")
+        PageHeader("الأهداف", "السنة وطريق كل هدف", actions = {
+            HeaderButton("هدف جديد", { DeskNav.creatingGoal.value = true }) { Text("+", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold) }
+        })
         Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(32.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
             if (d.meta["xp"] != "0") ProgressBand(sum) {}
+            if (d.goals.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
+                Text("كل الأهداف", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 21.sp)
+                d.goals.sortedBy { it.name }.chunked(3).forEach { row ->
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        row.forEach { g ->
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color(0xFFF4F7FE)).clickable { DeskNav.goal.value = g }.padding(12.dp)) {
+                                Text(g.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                                Text("${num(g.current)} من ${num(g.reference)} ${g.unit}", fontSize = 13.sp, color = Muted)
+                            }
+                        }
+                        repeat(3 - row.size) { Spacer(Modifier.weight(1f)) }
+                    }
+                }
+            }
             Row(horizontalArrangement = Arrangement.spacedBy(20.dp)) {
                 Card(Modifier.weight(1f)) { Text("المجالات", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 21.sp); DomainLevels(sum) }
                 Card(Modifier.weight(1f)) {
@@ -337,7 +359,9 @@ fun GoalsScreen(d: Desk) {
                 Card(Modifier.weight(1f)) {
                     Text("طريق كل هدف", fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 21.sp)
                     if (sum.goalPaths.isEmpty()) Text("ما في أهداف بأرقام لسا.", color = Muted)
-                    sum.goalPaths.forEach { GoalRoad(it) }
+                    sum.goalPaths.forEach { p ->
+                        Box(Modifier.clip(RoundedCornerShape(16.dp)).clickable { DeskNav.goal.value = d.goals.firstOrNull { it.id == p.id } }) { GoalRoad(p) }
+                    }
                 }
             }
         }
@@ -393,5 +417,39 @@ fun TaskPanel(t: Task, d: Desk, repo: Repository, act: (suspend () -> Unit) -> U
 private fun Tile(label: String, modifier: Modifier, onClick: () -> Unit) {
     Box(modifier.height(64.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFEAF0FF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink)
+    }
+}
+
+/** The month: one square per day with how many tasks it has and how many are done. A click opens that week. */
+@Composable
+private fun MonthGrid(d: Desk, anyDay: LocalDate, pick: (LocalDate) -> Unit) {
+    val ym = java.time.YearMonth.from(anyDay)
+    val first = PlanMath.startOfWeek(ym.atDay(1))
+    val last = ym.atEndOfMonth()
+    val weeks = generateSequence(first) { it.plusWeeks(1) }.takeWhile { !it.isAfter(last) }.toList()
+    val byDay = d.tasks.filter { it.state != "skipped" }.groupBy { it.day }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(monthLabel(ym), fontFamily = DisplayFont, fontWeight = FontWeight.Bold, fontSize = 24.sp)
+        weeks.forEach { w ->
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                (0..6).forEach { i ->
+                    val day = w.plusDays(i.toLong())
+                    val inMonth = java.time.YearMonth.from(day) == ym
+                    val list = byDay[day.toString()].orEmpty()
+                    val done = list.count { it.state == "done" }
+                    Column(
+                        Modifier.weight(1f).height(96.dp).clip(RoundedCornerShape(16.dp))
+                            .background(if (day == d.today) Color(0xFFEAF0FF) else MaterialTheme.colorScheme.surface)
+                            .then(if (day == d.today) Modifier.border(2.dp, Brand.sky, RoundedCornerShape(16.dp)) else Modifier)
+                            .clickable { pick(day) }.padding(10.dp).alpha(if (inMonth) 1f else 0.4f),
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text("${day.dayOfMonth}", fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 18.sp, color = if (day == d.today) Brand.sky else Ink)
+                        if (list.isNotEmpty()) Text("${ar(list.size)} مهام", fontSize = 12.5.sp, color = Muted)
+                        if (done > 0) Text("${ar(done)} خلصت", fontSize = 12.5.sp, color = doneColor())
+                    }
+                }
+            }
+        }
     }
 }
