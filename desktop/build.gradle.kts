@@ -1,3 +1,16 @@
+import java.awt.BasicStroke
+import java.awt.RenderingHints
+import java.awt.Shape
+import java.awt.geom.Ellipse2D
+import java.awt.geom.Path2D
+import java.awt.geom.QuadCurve2D
+import java.awt.geom.RoundRectangle2D
+import java.awt.image.BufferedImage
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import javax.imageio.ImageIO
+import java.awt.Color as AwtColor
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
@@ -86,35 +99,35 @@ val appIcon by tasks.registering {
     val dir = layout.buildDirectory.dir("generated/icon")
     outputs.dir(dir)
     doLast {
-        System.setProperty("java.awt.headless", "true")
-        fun draw(size: Int): java.awt.image.BufferedImage {
-            val img = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        System.setProperty("headless", "true")
+        fun draw(size: Int): BufferedImage {
+            val img = BufferedImage(size, size, BufferedImage.TYPE_INT_ARGB)
             val g = img.createGraphics()
-            g.setRenderingHint(java.awt.RenderingHints.KEY_ANTIALIASING, java.awt.RenderingHints.VALUE_ANTIALIAS_ON)
-            g.setRenderingHint(java.awt.RenderingHints.KEY_STROKE_CONTROL, java.awt.RenderingHints.VALUE_STROKE_PURE)
+            g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON)
+            g.setRenderingHint(RenderingHints.KEY_STROKE_CONTROL, RenderingHints.VALUE_STROKE_PURE)
             g.scale(size / 200.0, size / 200.0)
-            g.color = java.awt.Color(0x2F56D9); g.fill(java.awt.geom.RoundRectangle2D.Double(0.0, 0.0, 200.0, 200.0, 56.0, 56.0))
+            g.color = AwtColor(0x2F56D9); g.fill(RoundRectangle2D.Double(0.0, 0.0, 200.0, 200.0, 56.0, 56.0))
             g.translate(20.0, 12.0)
-            val ink = java.awt.Color(0x1C2340)
-            g.stroke = java.awt.BasicStroke(8f, java.awt.BasicStroke.CAP_ROUND, java.awt.BasicStroke.JOIN_ROUND)
-            fun shape(s: java.awt.Shape, fill: Int) { g.color = java.awt.Color(fill); g.fill(s); g.color = ink; g.draw(s) }
-            val cap = java.awt.geom.Path2D.Double().apply { moveTo(56.0, 40.0); lineTo(104.0, 40.0); lineTo(96.0, 24.0); lineTo(64.0, 24.0); closePath() }
+            val ink = AwtColor(0x1C2340)
+            g.stroke = BasicStroke(8f, BasicStroke.CAP_ROUND, BasicStroke.JOIN_ROUND)
+            fun shape(s: Shape, fill: Int) { g.color = AwtColor(fill); g.fill(s); g.color = ink; g.draw(s) }
+            val cap = Path2D.Double().apply { moveTo(56.0, 40.0); lineTo(104.0, 40.0); lineTo(96.0, 24.0); lineTo(64.0, 24.0); closePath() }
             shape(cap, 0xFFB020)
-            shape(java.awt.geom.RoundRectangle2D.Double(34.0, 40.0, 92.0, 114.0, 60.0, 60.0), 0xFF8A3D)
-            shape(java.awt.geom.RoundRectangle2D.Double(50.0, 58.0, 60.0, 72.0, 44.0, 44.0), 0xFFE08A)
+            shape(RoundRectangle2D.Double(34.0, 40.0, 92.0, 114.0, 60.0, 60.0), 0xFF8A3D)
+            shape(RoundRectangle2D.Double(50.0, 58.0, 60.0, 72.0, 44.0, 44.0), 0xFFE08A)
             g.color = ink
-            g.fill(java.awt.geom.Ellipse2D.Double(62.0, 84.0, 12.0, 16.0)); g.fill(java.awt.geom.Ellipse2D.Double(86.0, 84.0, 12.0, 16.0))
-            g.draw(java.awt.geom.QuadCurve2D.Double(70.0, 106.0, 80.0, 118.0, 90.0, 106.0))
-            shape(java.awt.geom.RoundRectangle2D.Double(46.0, 152.0, 68.0, 16.0, 16.0, 16.0), 0xFFB020)
+            g.fill(Ellipse2D.Double(62.0, 84.0, 12.0, 16.0)); g.fill(Ellipse2D.Double(86.0, 84.0, 12.0, 16.0))
+            g.draw(QuadCurve2D.Double(70.0, 106.0, 80.0, 118.0, 90.0, 106.0))
+            shape(RoundRectangle2D.Double(46.0, 152.0, 68.0, 16.0, 16.0, 16.0), 0xFFB020)
             g.dispose()
             return img
         }
         val out = dir.get().asFile.apply { mkdirs() }
         File(out, "res").mkdirs()
-        javax.imageio.ImageIO.write(draw(256), "png", File(out, "res/icon.png"))
+        ImageIO.write(draw(256), "png", File(out, "res/icon.png"))
         // A Windows .ico holding one 256×256 PNG.
-        val png = java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(draw(256), "png", it) }.toByteArray()
-        val ico = java.nio.ByteBuffer.allocate(22 + png.size).order(java.nio.ByteOrder.LITTLE_ENDIAN)
+        val png = ByteArrayOutputStream().also { ImageIO.write(draw(256), "png", it) }.toByteArray()
+        val ico = ByteBuffer.allocate(22 + png.size).order(ByteOrder.LITTLE_ENDIAN)
         ico.putShort(0).putShort(1).putShort(1)
         ico.put(0).put(0).put(0).put(0).putShort(1).putShort(32).putInt(png.size).putInt(22)
         ico.put(png)
