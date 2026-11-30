@@ -438,7 +438,7 @@ private fun MonthGrid(d: Desk, anyDay: LocalDate, pick: (LocalDate) -> Unit) {
                     val list = byDay[day.toString()].orEmpty()
                     val done = list.count { it.state == "done" }
                     Column(
-                        Modifier.weight(1f).height(96.dp).clip(RoundedCornerShape(16.dp))
+                        Modifier.weight(1f).height(112.dp).clip(RoundedCornerShape(16.dp))
                             .background(if (day == d.today) Color(0xFFEAF0FF) else MaterialTheme.colorScheme.surface)
                             .then(if (day == d.today) Modifier.border(2.dp, Brand.sky, RoundedCornerShape(16.dp)) else Modifier)
                             .clickable { pick(day) }.padding(10.dp).alpha(if (inMonth) 1f else 0.4f),
