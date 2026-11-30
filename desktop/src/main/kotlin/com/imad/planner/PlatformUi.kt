@@ -31,7 +31,8 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
-import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -73,12 +74,14 @@ fun systemCalmMotion(): Boolean = false
  */
 @Composable
 fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
-    Popup(onDismissRequest = close, properties = PopupProperties(focusable = true)) {
+    // Esc closes it: the popup itself gets the key, so it works wherever the focus is inside.
+    Popup(onDismissRequest = close, properties = PopupProperties(focusable = true),
+        onKeyEvent = { if (it.type == KeyEventType.KeyDown && it.key == Key.Escape) { close(); true } else false }) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
             Box(
                 Modifier.fillMaxSize().background(Color(0x331C2340))
                     .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null, onClick = close)
-                    .onKeyEvent { if (it.key == Key.Escape) { close(); true } else false },
+                    ,
             ) {
                 Column(
                     Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(460.dp)

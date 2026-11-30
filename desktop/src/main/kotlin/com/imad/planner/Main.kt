@@ -72,11 +72,18 @@ fun main(args: Array<String>) = application {
     val repo = remember { Repository(TrackingStore(store, pending), platform).also { Repository.instance = it } }
     val sync = remember { DesktopSync(repo, store, prefs, pending) }
     remember { Notifier.start() }
+    val dataFile = remember { File(platform.filesDir, "data.json") }
     Window(
-        onCloseRequest = ::exitApplication, title = "رحلة اليوم",
+        // The file is normally written a moment after each change; closing writes it now, so the last change is kept.
+        onCloseRequest = {
+            if (Loaded.done) runCatching { kotlinx.coroutines.runBlocking(Dispatchers.IO) { saveAtomically(dataFile, repo.backup()) } }
+            prefs.flush()
+            exitApplication()
+        },
+        title = "رحلة اليوم",
         state = rememberWindowState(width = 1440.dp, height = 900.dp),
     ) {
-        App(repo, store, sync, File(platform.filesDir, "data.json"), args.firstOrNull())
+        App(repo, store, sync, dataFile, args.firstOrNull())
     }
 }
 
@@ -91,12 +98,18 @@ fun App(repo: Repository, store: MemoryStore, sync: DesktopSync?, dataFile: File
     LaunchedEffect(Unit) {
         withContext(Dispatchers.IO) {
             Loading.on = true
-            if (dataFile.exists()) runCatching { repo.load(dataFile.readText()) }.onFailure { snackbar.showSnackbar("ما قدرت أقرأ ملف البيانات: ${it.message}") }
+            if (dataFile.exists()) runCatching { repo.load(dataFile.readText()) }.onFailure {
+                // Never write over a file that could not be read: keep it aside, so nothing is lost.
+                val kept = File(dataFile.parentFile, "data-unreadable-${System.currentTimeMillis()}.json")
+                runCatching { dataFile.copyTo(kept) }
+                snackbar.showSnackbar("ما قدرت أقرأ ملف البيانات، انحفظت نسخة منه باسم ${kept.name}")
+            }
             Loading.on = false
             runCatching { repo.initialize() }
             runCatching { repo.refreshDay() }
         }
         ready = true
+        Loaded.done = true
         // The start-up itself changed things (seeds, today's plan): write them once now…
         withContext(Dispatchers.IO) { runCatching { saveAtomically(dataFile, repo.backup()) } }
         // …then every change is written to the file a moment later (one write for a burst of changes).
@@ -128,22 +141,42 @@ fun App(repo: Repository, store: MemoryStore, sync: DesktopSync?, dataFile: File
     val metaMap = remember(metas) { metas.associate { it.key to it.value } }
     val settings = remember(metaMap) { Settings.from(metaMap) }
     val desk = Desk(tasks, goals, rules, logs, metaMap, settings, Clock.today(), now)
+    // A new day while the app stays open (after midnight): set up the new day's tasks, as the phone does when opened.
+    var lastDay by remember { mutableStateOf(desk.today) }
+    LaunchedEffect(desk.today, ready) {
+        if (ready && desk.today != lastDay) { lastDay = desk.today; withContext(Dispatchers.IO) { runCatching { repo.refreshDay() } } }
+    }
 
     val act: (suspend () -> Unit) -> Unit = { block ->
         scope.launch { runCatching { block() }.onFailure { snackbar.showSnackbar(it.message ?: "صار خطأ") } }
     }
+    // A backup replaces everything. When paired, the phone gets it too, so ask first.
+    var backupToOpen by remember { mutableStateOf<String?>(null) }
+    val doRestore: (String) -> Unit = { text -> act { repo.restore(text); snackbar.showSnackbar("انفتحت النسخة الاحتياطية") } }
     val openBackup: () -> Unit = {
         val text = chooseBackupFile()
-        if (text != null) act { repo.restore(text); snackbar.showSnackbar("انفتحت النسخة الاحتياطية") }
+        if (text != null) { if (sync?.owner != null) backupToOpen = text else doRestore(text) }
     }
+    DeskNav.openBackup = openBackup
+    val backupDialog: @Composable () -> Unit = { backupToOpen?.let { text ->
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { backupToOpen = null },
+            title = { androidx.compose.material3.Text("تبديل البيانات على الجهازين؟") },
+            text = { androidx.compose.material3.Text("الكمبيوتر مربوط بالجوال. فتح هالنسخة بيبدّل البيانات هون وعلى الجوال كمان بعد التزامن.") },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { backupToOpen = null; doRestore(text) }) { androidx.compose.material3.Text("بدّل") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { backupToOpen = null }) { androidx.compose.material3.Text("لأ") } },
+        )
+    } }
 
     var tab by remember { mutableIntStateOf(startTab?.toIntOrNull() ?: 0) }
     var panelFor by remember { mutableStateOf<Task?>(null) }
     var syncOpen by remember { mutableStateOf(false) }
+    // Everything that opens over the page sits inside the Shell, so it gets the app's theme and right-to-left.
     Shell(desk, repo, act, ready, tab, { tab = it }, panelFor, { panelFor = it }, openBackup, openSync = { syncOpen = true }) {
         SnackbarHost(snackbar, Modifier.align(Alignment.BottomCenter).padding(24.dp))
+        if (syncOpen && sync != null) SyncPanel(sync, close = { syncOpen = false })
+        backupDialog()
     }
-    if (syncOpen && sync != null) SyncPanel(sync, close = { syncOpen = false })
 }
 
 /** The window's content: theme, right-to-left, the rail, the chosen screen and the task panel. Also used for pictures (Shots.kt). */
@@ -262,6 +295,9 @@ fun NotYet(title: String, text: String) {
 /** True while the computer reads its own data file at start-up (those writes are not changes to send). */
 object Loading { @Volatile var on = false }
 
+/** True once start-up finished: before that, closing must not write a half-read file over the real one. */
+object Loaded { @Volatile var done = false }
+
 /** Sheets any screen can open: add a task, edit one, the settings. */
 object DeskNav {
     val editor = androidx.compose.runtime.mutableStateOf<Task?>(null)
@@ -271,4 +307,6 @@ object DeskNav {
     val creatingGoal = androidx.compose.runtime.mutableStateOf(false)
     /** Planning opens on the month (only the pictures in Shots.kt use it). */
     var monthFirst = false
+    /** Opens a backup file, asking first when paired (set by App). */
+    var openBackup: () -> Unit = {}
 }

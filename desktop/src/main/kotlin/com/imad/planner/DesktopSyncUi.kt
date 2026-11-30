@@ -64,7 +64,7 @@ fun SyncPanel(sync: DesktopSync, close: () -> Unit) {
             }
             owner == null -> {
                 Muted("بالجوال: الإعدادات ← التزامن مع الكمبيوتر ← اكتب هالرمز واضغط «ربط الكمبيوتر».")
-                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Color(0xFFEAF0FF)).padding(20.dp), contentAlignment = Alignment.Center) {
+                Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(20.dp)).background(Tones.sky).padding(20.dp), contentAlignment = Alignment.Center) {
                     Text("⁦${code}⁩", fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 44.sp, letterSpacing = 6.sp)
                 }
                 Muted("عم يستنّى الجوال…")

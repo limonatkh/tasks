@@ -63,8 +63,8 @@ import kotlin.math.roundToInt
 // The computer's screens, drawn from the approved design (docs/design-board/desktop). They read the same data and
 // call the same Repository actions as the phone.
 
-private val Ink = Color(0xFF1C2340)
-private val Muted = Color(0xFF5F6787)
+private val Ink: Color @Composable get() = Tones.ink
+private val Muted: Color @Composable get() = Tones.muted
 
 /** Which period a task belongs to on a day (tasks finished before they had one go where their time fell). */
 private fun keyOf(t: Task, s: Settings): String =
@@ -121,7 +121,7 @@ fun TodayScreen(d: Desk, repo: Repository, act: (suspend () -> Unit) -> Unit, op
 private fun PeriodBlock(p: Period, list: List<Task>, now: Boolean, d: Desk, act: (suspend () -> Unit) -> Unit, open: (Task) -> Unit) {
     val accent = periodAccent(p.key)
     val done = list.count { !it.open }
-    val box = if (now) Modifier.clip(RoundedCornerShape(24.dp)).background(Color(0xFFFFF3E4)).padding(12.dp) else Modifier
+    val box = if (now) Modifier.clip(RoundedCornerShape(24.dp)).background(Tones.warm).padding(12.dp) else Modifier
     Column(box, verticalArrangement = Arrangement.spacedBy(8.dp)) {
         Row(Modifier.padding(horizontal = 8.dp, vertical = 4.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             Box(Modifier.size(12.dp).clip(CircleShape).background(accent))
@@ -171,7 +171,10 @@ private fun NowCard(t: Task, d: Desk, act: (suspend () -> Unit) -> Unit, open: (
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             if (!t.running) Action("ابدأ", { act { repo.startNow(t.id) } }, Modifier.weight(1f))
-            else Action("✓ خلصت", { act { repo.finish(t.id) } }, Modifier.weight(1f))
+            else {
+                Action("✓ خلصت", { act { repo.finish(t.id) } }, Modifier.weight(1f))
+                Secondary("إيقاف مؤقت", { act { repo.timer(t.id) } }, Modifier.weight(1f))
+            }
         }
     }
 }
@@ -189,7 +192,7 @@ private fun DayNumbers(todays: List<Task>, sum: Progress.Summary, d: Desk) {
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Stat("${ar(done)}/${ar(todays.size)}", "مهام خلصت", Modifier.weight(1f))
             Stat(durLabel(minutes.toInt()), "وقت فعلي", Modifier.weight(1f))
-            if (d.meta["xp"] != "0") Stat("+${ar(points)}", "نقطة اليوم", Modifier.weight(1f), Color(0xFFFFF6D9))
+            if (d.meta["xp"] != "0") Stat("+${ar(points)}", "نقطة اليوم", Modifier.weight(1f), Tones.star)
         }
         if (d.meta["xp"] != "0") Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row { Text("مستوى ${ar(sum.total.level)} · ${sum.total.name}", fontWeight = FontWeight.Bold, color = Brand.violet, fontSize = 14.sp); Spacer(Modifier.weight(1f))
@@ -200,7 +203,7 @@ private fun DayNumbers(todays: List<Task>, sum: Progress.Summary, d: Desk) {
 }
 
 @Composable
-private fun Stat(value: String, label: String, modifier: Modifier = Modifier, bg: Color = Color(0xFFEAF0FF)) {
+private fun Stat(value: String, label: String, modifier: Modifier = Modifier, bg: Color = Tones.sky) {
     Column(modifier.clip(RoundedCornerShape(16.dp)).background(bg).padding(12.dp)) {
         Text(value, fontFamily = DisplayFont, fontWeight = FontWeight.ExtraBold, fontSize = 22.sp, color = Ink)
         Text(label, fontSize = 13.sp, color = Muted)
@@ -216,7 +219,9 @@ fun WeekScreen(d: Desk, repo: Repository, act: (suspend () -> Unit) -> Unit, ope
     val start = PlanMath.startOfWeek(d.today).plusWeeks(offsetWeeks.toLong())
     val days = (0..6).map { start.plusDays(it.toLong()) }
     val keys = Prayer.keys
-    val lanes = remember { mutableStateMapOf<Pair<LocalDate, String>, Rect>() }
+    // Where each day/period box is on screen, for dropping. Started fresh for each week shown, so a box of a week no
+    // longer on screen can never catch a drop.
+    val lanes = remember(start) { mutableStateMapOf<Pair<LocalDate, String>, Rect>() }
     var dragging by remember { mutableStateOf<Task?>(null) }
     var pointer by remember { mutableStateOf(Offset.Zero) }
     var origin by remember { mutableStateOf(Offset.Zero) }
@@ -242,7 +247,7 @@ fun WeekScreen(d: Desk, repo: Repository, act: (suspend () -> Unit) -> Unit, ope
                     val free = (d.settings.dayEnd - d.settings.dayStart).coerceAtLeast(1)
                     Column(
                         Modifier.width(170.dp).fillMaxHeight().clip(RoundedCornerShape(20.dp))
-                            .background(if (today) MaterialTheme.colorScheme.surface else Color(0xFFFBFCFF))
+                            .background(if (today) MaterialTheme.colorScheme.surface else Tones.faint)
                             .then(if (today) Modifier.border(2.dp, Brand.sky, RoundedCornerShape(20.dp)) else Modifier)
                             .verticalScroll(rememberScrollState()).padding(8.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -257,7 +262,7 @@ fun WeekScreen(d: Desk, repo: Repository, act: (suspend () -> Unit) -> Unit, ope
                             val hot = target == (day to k)
                             Column(
                                 Modifier.fillMaxWidth().heightIn(min = 34.dp).clip(RoundedCornerShape(14.dp))
-                                    .background(if (hot) Color(0xFFEAF0FF) else Color.Transparent)
+                                    .background(if (hot) Tones.sky else Color.Transparent)
                                     .then(if (hot) Modifier.border(2.dp, Brand.sky, RoundedCornerShape(14.dp)) else Modifier)
                                     .onGloballyPositioned { lanes[day to k] = it.boundsInRoot() }.padding(6.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp),
@@ -339,7 +344,7 @@ fun GoalsScreen(d: Desk) {
                 d.goals.sortedBy { it.name }.chunked(3).forEach { row ->
                     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         row.forEach { g ->
-                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Color(0xFFF4F7FE)).clickable { DeskNav.goal.value = g }.padding(12.dp)) {
+                            Column(Modifier.weight(1f).clip(RoundedCornerShape(16.dp)).background(Tones.soft).clickable { DeskNav.goal.value = g }.padding(12.dp)) {
                                 Text(g.name, fontWeight = FontWeight.Bold, fontSize = 15.sp)
                                 Text("${num(g.current)} من ${num(g.reference)} ${g.unit}", fontSize = 13.sp, color = Muted)
                             }
@@ -390,12 +395,13 @@ fun TaskPanel(t: Task, d: Desk, repo: Repository, act: (suspend () -> Unit) -> U
                 Text(listOfNotNull(p?.name, durLabel(t.minutes), t.day.takeIf { it != d.today.toString() }).joinToString(" · "), fontSize = 14.sp, color = Muted)
             }
         }
-        if (goal != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Color(0xFFF4F7FE)).padding(14.dp)) {
+        if (goal != null) Row(Modifier.fillMaxWidth().clip(RoundedCornerShape(18.dp)).background(Tones.soft).padding(14.dp)) {
             Text("هدف: ${goal.name} · ${num(goal.current)} من ${num(goal.reference)} ${goal.unit}", fontWeight = FontWeight.Bold, fontSize = 15.sp)
         }
         if (t.open) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 if (!t.running) Action("ابدأ جلسة", { act { repo.startNow(t.id) } }, Modifier.weight(2f))
+                else Secondary("إيقاف مؤقت", { act { repo.timer(t.id) } }, Modifier.weight(2f))
                 OutlinedButton(onClick = { act { repo.finish(t.id) }; close() }, modifier = Modifier.weight(1f).height(52.dp), shape = RoundedCornerShape(16.dp)) {
                     Text("✓ خلصت", color = doneColor(), fontWeight = FontWeight.Bold)
                 }
@@ -415,7 +421,7 @@ fun TaskPanel(t: Task, d: Desk, repo: Repository, act: (suspend () -> Unit) -> U
 
 @Composable
 private fun Tile(label: String, modifier: Modifier, onClick: () -> Unit) {
-    Box(modifier.height(64.dp).clip(RoundedCornerShape(18.dp)).background(Color(0xFFEAF0FF)).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
+    Box(modifier.height(64.dp).clip(RoundedCornerShape(18.dp)).background(Tones.sky).clickable(onClick = onClick), contentAlignment = Alignment.Center) {
         Text(label, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ink)
     }
 }
@@ -439,7 +445,7 @@ private fun MonthGrid(d: Desk, anyDay: LocalDate, pick: (LocalDate) -> Unit) {
                     val done = list.count { it.state == "done" }
                     Column(
                         Modifier.weight(1f).height(112.dp).clip(RoundedCornerShape(16.dp))
-                            .background(if (day == d.today) Color(0xFFEAF0FF) else MaterialTheme.colorScheme.surface)
+                            .background(if (day == d.today) Tones.sky else MaterialTheme.colorScheme.surface)
                             .then(if (day == d.today) Modifier.border(2.dp, Brand.sky, RoundedCornerShape(16.dp)) else Modifier)
                             .clickable { pick(day) }.padding(10.dp).alpha(if (inMonth) 1f else 0.4f),
                         verticalArrangement = Arrangement.spacedBy(4.dp),

@@ -40,7 +40,7 @@ import java.time.LocalDate
 
 // Step 3 of the computer app: review, settings, adding and editing tasks, and Windows notifications.
 
-private val Muted2 = Color(0xFF5F6787)
+private val Muted2: Color @Composable get() = Tones.muted
 
 // ---------------------------------------------------------------- Review
 
@@ -81,7 +81,7 @@ fun ReviewScreen(d: Desk, act: (suspend () -> Unit) -> Unit) {
                             DomainTile(dom, 32.dp)
                             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                                 Row { Text(dom.title, fontWeight = FontWeight.Bold, fontSize = 14.sp); Spacer(Modifier.weight(1f)); Text(durLabel(min), fontSize = 14.sp, color = Muted2) }
-                                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Color(0xFFEEF1F8))) {
+                                Box(Modifier.fillMaxWidth().height(8.dp).clip(RoundedCornerShape(4.dp)).background(Tones.track)) {
                                     Box(Modifier.fillMaxWidth(min.toFloat() / most).height(8.dp).clip(RoundedCornerShape(4.dp)).background(dom.color))
                                 }
                             }
@@ -94,7 +94,7 @@ fun ReviewScreen(d: Desk, act: (suspend () -> Unit) -> Unit) {
                 Text("بياناتك محفوظة على هالكمبيوتر، وبتتزامن مع الجوال إذا ربطتهم.", color = Muted2)
                 Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                     Action("تصدير نسخة احتياطية", { act { val text = repo.backup(); saveBackupFile(text) } }, Modifier.weight(1f))
-                    Secondary("استعادة من ملف", { chooseBackupFile()?.let { text -> act { repo.restore(text) } } }, Modifier.weight(1f))
+                    Secondary("استعادة من ملف", { DeskNav.openBackup() }, Modifier.weight(1f))
                 }
             }
         }
@@ -156,7 +156,7 @@ private fun TimeRow(label: String, minute: Int, set: (Int) -> Unit) {
     }
 }
 
-object DesktopVersion { const val name = "1.2.0" }
+object DesktopVersion { const val name = "1.2.1" }
 
 // ---------------------------------------------------------------- Add / edit a task
 
