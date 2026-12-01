@@ -69,8 +69,10 @@ compose.desktop {
         mainClass = "com.imad.planner.MainKt"
         nativeDistributions {
             targetFormats(TargetFormat.Msi)
+            // Arabic day and month names (without this module the installed app shows English dates).
+            modules("jdk.localedata")
             packageName = "SmartLifePlanner"
-            packageVersion = "1.3.0"
+            packageVersion = "1.3.1"
             description = "رحلة اليوم"
             vendor = "Smart Life Planner"
             windows {

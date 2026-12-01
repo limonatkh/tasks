@@ -202,6 +202,8 @@ fun Shell(
             LocalLayoutDirection provides LayoutDirection.Rtl,
             LocalThemeChoice provides ThemeChoice(mono = false, set = {}, calm = desk.meta["deskCalm"] == "1"),
         ) {
+            // Text without its own colour takes the theme's (it was black, unreadable in dark mode).
+            CompositionLocalProvider(androidx.compose.material3.LocalContentColor provides MaterialTheme.colorScheme.onBackground) {
             Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.background)) {
                 Row(Modifier.fillMaxSize()) {
                     Rail(tab, setTab, openBackup, openSync)
@@ -227,6 +229,7 @@ fun Shell(
             DeskNav.goal.value?.let { g -> GoalEditor(desk.goals.firstOrNull { it.id == g.id } ?: g, desk, act) { DeskNav.goal.value = null } }
             if (DeskNav.creatingGoal.value) GoalEditor(null, desk, act) { DeskNav.creatingGoal.value = false }
             if (DeskNav.routine.value) RoutinePanel(desk, act) { DeskNav.routine.value = false }
+            }
         }
     }
 }
@@ -329,13 +332,24 @@ object DeskNav {
 object WindowMemory {
     fun restore(prefs: SyncPrefs): androidx.compose.ui.window.WindowState {
         val v = prefs.get("window")?.split(',')?.mapNotNull { it.toIntOrNull() }
-        val max = prefs.get("windowMax") == "1"
-        return if (v != null && v.size == 4 && v[2] >= 800 && v[3] >= 560)
-            androidx.compose.ui.window.WindowState(
-                placement = if (max) androidx.compose.ui.window.WindowPlacement.Maximized else androidx.compose.ui.window.WindowPlacement.Floating,
-                position = androidx.compose.ui.window.WindowPosition(v[0].dp, v[1].dp), size = androidx.compose.ui.unit.DpSize(v[2].dp, v[3].dp))
-        else androidx.compose.ui.window.WindowState(size = androidx.compose.ui.unit.DpSize(1440.dp, 900.dp),
-            position = androidx.compose.ui.window.WindowPosition(Alignment.Center))
+        // The screen's usable area (without the taskbar), in the same units as the window's size.
+        val area = runCatching { java.awt.GraphicsEnvironment.getLocalGraphicsEnvironment().maximumWindowBounds }.getOrNull()
+            ?: java.awt.Rectangle(0, 0, 1440, 900)
+        val fits = area.width >= 1440 && area.height >= 900
+        val max = prefs.get("windowMax")?.let { it == "1" } ?: !fits
+        val floating = androidx.compose.ui.window.WindowPlacement.Floating
+        val maximized = androidx.compose.ui.window.WindowPlacement.Maximized
+        if (v != null && v.size == 4) {
+            // Never bigger than the screen, and never with its title bar off-screen (it could not be moved back).
+            val w = v[2].coerceIn(800, area.width); val h = v[3].coerceIn(560, area.height)
+            val x = v[0].coerceIn(area.x, area.x + area.width - w); val y = v[1].coerceIn(area.y, area.y + area.height - h)
+            return androidx.compose.ui.window.WindowState(placement = if (max) maximized else floating,
+                position = androidx.compose.ui.window.WindowPosition(x.dp, y.dp), size = androidx.compose.ui.unit.DpSize(w.dp, h.dp))
+        }
+        // First run: the designed 1440×900 when the screen has room, otherwise the whole screen (maximized).
+        val w = minOf(1440, area.width); val h = minOf(900, area.height)
+        return androidx.compose.ui.window.WindowState(placement = if (max) maximized else floating,
+            size = androidx.compose.ui.unit.DpSize(w.dp, h.dp), position = androidx.compose.ui.window.WindowPosition(Alignment.Center))
     }
 
     fun save(prefs: SyncPrefs, w: androidx.compose.ui.window.WindowState) {

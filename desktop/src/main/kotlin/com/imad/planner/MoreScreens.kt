@@ -158,7 +158,7 @@ private fun TimeRow(label: String, minute: Int, set: (Int) -> Unit) {
     }
 }
 
-object DesktopVersion { const val name = "1.3.0" }
+object DesktopVersion { const val name = "1.3.1" }
 
 // ---------------------------------------------------------------- Add / edit a task
 
