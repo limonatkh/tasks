@@ -157,11 +157,9 @@ class MainActivity : ComponentActivity() {
                         window.statusBarColor = bar.toArgb()
                         androidx.core.view.WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = false
                     }
-                    // Asked once on this phone; after the right password it never asks again.
-                    val prefs = remember { getSharedPreferences("lock", MODE_PRIVATE) }
-                    var unlocked by remember { mutableStateOf(prefs.getBoolean("unlocked", false)) }
-                    if (unlocked) Planner(repo, route.value) { route.value = null }
-                    else LockScreen { prefs.edit().putBoolean("unlocked", true).apply(); unlocked = true }
+                    // 0.38: the password lock is off (the user asked for it to be removed, 2026-12-01). LockScreen stays
+                    // in the code, unused, in case it is wanted again.
+                    Planner(repo, route.value) { route.value = null }
                 }
                 }
             }
