@@ -41,6 +41,8 @@ They hold the decisions, the state, the design tokens and the open questions. Th
 
 ## Sync (0.37 / computer 1.1.0)
 
+- Google sign-in on Android needs the signing key's **SHA-1** in Firebase (SHA-256 alone gives "No credentials available" / error 28444 "not registered to use OAuth2.0"). Current key: SHA-1 `02:CD:1E:BC:F7:F6:B1:EC:6C:FE:D2:AB:5C:A5:00:B9:34:87:67:E1`, SHA-256 `eaf78fdc…ce99` (both added; read them with `apksigner verify --print-certs`, not keytool, which shows the old v1 signer). Google says a new fingerprint takes 5 minutes to a few hours.
+- 0.38 removed the password lock (user's request, 2026-12-01).
 - Firebase project `time-manager0`: Google sign-in (phone), Anonymous sign-in (computer as a device), Firestore `me-west1`, rules in `firestore.rules` (published by the user 2026-11-27).
 - Cloud data: `users/<owner uid>/rows/<urlencoded "table|id">` = {table, id, data (row JSON or null = deleted), at, device}; `users/<owner>.devices` = paired computers; `pair/<code>` = pairing notes.
 - Shared: `Rows.kt` (every field of every table), `Sync.kt` (`TrackingStore`, `Pending`, `SyncEngine`, last change wins, device-only settings in `Rows.localMeta`). Tests: `SyncTest`.
