@@ -689,7 +689,6 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
             }
             "look" -> {
         val theme = LocalThemeChoice.current
-        Text("الشكل", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !theme.mono, onClick = { theme.set(false) }, label = { Text("ملوّن") })
             FilterChip(selected = theme.mono, onClick = { theme.set(true) }, label = { Text("أبيض وأسود") })
@@ -767,7 +766,7 @@ private fun SettingsRow(title: String, summary: String, open: () -> Unit) {
                 Text(title, style = MaterialTheme.typography.titleMedium)
                 Muted(summary)
             }
-            Text("‹", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text("›", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
