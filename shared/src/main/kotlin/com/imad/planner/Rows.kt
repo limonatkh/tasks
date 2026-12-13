@@ -18,7 +18,7 @@ object Rows {
     val tables = listOf(TASKS, RULES, GOALS, LOGS, PROJECTS, META, EVENTS)
 
     /** Settings that belong to one device only, or are too big and useless elsewhere: never synced. */
-    fun localMeta(key: String) = key in setOf("undo", "undoLabel", "undoAt", "igFeed", "igFetchedAt") || key.startsWith("sync:")
+    fun localMeta(key: String) = key in setOf("undo", "undoLabel", "undoAt", "igFeed", "igFetchedAt", "prayersTried") || key.startsWith("sync:")
 
     private fun JSONObject.str(k: String): String? = if (!has(k) || isNull(k)) null else getString(k)
     private fun Any?.orNull(): Any = this ?: JSONObject.NULL

@@ -726,7 +726,7 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         Muted("النقاط بتنحسب من سجلّك الحقيقي: دقائق المؤقت والمهام المنجزة وأهدافك. إطفاؤها بيخفيها وما بيمسح إشي.")
         HorizontalDivider()
         SyncSection()
-        Muted("الإصدار 0.38")
+        Muted("الإصدار 0.39")
     }
     pick?.let { key ->
         val initial = when (key) { "dayStart" -> s.dayStart; "dayEnd" -> s.dayEnd; "workEnd" -> s.workEnd; "jobStart" -> s.jobStart; "jobEnd" -> s.jobEnd; else -> s.sportEnd }

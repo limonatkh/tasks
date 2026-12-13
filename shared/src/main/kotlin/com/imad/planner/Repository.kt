@@ -43,6 +43,45 @@ class Repository(val store: Store, val platform: Platform) {
         replanLocked()
     }
 
+    // ---------- prayer times from the internet ----------
+
+    /**
+     * Fetches this month's and next month's prayer times ([PrayerOnline]) and adds the days the saved table does not
+     * have yet (days the user saved from a sheet are kept as they are). Without [force] it does nothing when automatic
+     * times are off (meta prayersAuto = "0"), when the table still covers the next 10 days, or when it tried in the
+     * last 6 hours. Returns how many days were added. Network work runs outside the lock.
+     */
+    suspend fun updatePrayersOnline(force: Boolean = false): Int {
+        val now = System.currentTimeMillis()
+        val today = Clock.today()
+        val sheet = Prayer.parse(store.meta("prayers") ?: Prayer.SEED)
+        if (!force) {
+            if (store.meta("prayersAuto") == "0") return 0
+            val until = sheet.lastOrNull()?.date
+            if (until != null && until >= today.plusDays(10)) return 0
+            if (now - (store.meta("prayersTried")?.toLongOrNull() ?: 0L) < 6 * 3_600_000L) return 0
+        }
+        locked { store.put(Meta("prayersTried", now.toString())) }
+        var cal = PrayerOnline.decodeCal(store.meta("prayerCalib"))
+        val months = linkedSetOf(java.time.YearMonth.from(today), java.time.YearMonth.from(today).plusMonths(1))
+        // First time: also the months of the last sheet days, to learn how the local sheet differs from the service.
+        if (cal == null) sheet.takeLast(15).forEach { months += java.time.YearMonth.from(it.date) }
+        val online = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { months.flatMap { PrayerOnline.fetch(it) } }
+        if (cal == null) cal = PrayerOnline.calibrate(online, sheet)
+        val known = sheet.map { it.date }.toSet()
+        val fresh = PrayerOnline.apply(online.filter { !it.date.isBefore(today) && it.date !in known }, cal)
+        locked {
+            store.put(Meta("prayerCalib", PrayerOnline.encodeCal(cal)))
+            store.put(Meta("prayersOnlineAt", now.toString()))
+            if (fresh.isNotEmpty()) {
+                val current = Prayer.parse(store.meta("prayers") ?: Prayer.SEED).filter { c -> fresh.none { it.date == c.date } }
+                store.put(Meta("prayers", Prayer.encode((current + fresh).sortedBy { it.date }.takeLast(400))))
+                replanLocked()
+            }
+        }
+        return fresh.size
+    }
+
     // ---------- seed ----------
 
     suspend fun initialize() = locked {

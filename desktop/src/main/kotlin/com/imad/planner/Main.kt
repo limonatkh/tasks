@@ -115,6 +115,8 @@ fun App(repo: Repository, store: MemoryStore, sync: DesktopSync?, dataFile: File
             Loading.on = false
             runCatching { repo.initialize() }
             runCatching { repo.refreshDay() }
+            // This and next month's prayer times from the internet when the table is about to run out.
+            runCatching { repo.updatePrayersOnline() }
         }
         ready = true
         Loaded.done = true

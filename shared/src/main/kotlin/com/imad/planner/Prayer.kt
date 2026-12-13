@@ -77,7 +77,7 @@ object Prayer {
 
     private fun t(m: Int) = "%02d:%02d".format(m / 60, m % 60)
 
-    private fun hm(s: String): Int? {
+    fun hm(s: String): Int? {
         val m = Regex("^(\\d{1,2}):(\\d{2})$").find(s.trim()) ?: return null
         val h = m.groupValues[1].toInt(); val mi = m.groupValues[2].toInt()
         if (h > 23 || mi > 59) return null

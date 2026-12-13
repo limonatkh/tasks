@@ -136,7 +136,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Alarms.channels(this)
         repo = Repository.get(this)
-        lifecycleScope.launch { runCatching { repo.initialize() } }
+        // Start-up, then this and next month's prayer times from the internet when the table is about to run out.
+        lifecycleScope.launch { runCatching { repo.initialize() }; runCatching { repo.updatePrayersOnline() } }
         // Sync with the computer while the app is on screen (does nothing until sync is set up in Settings).
         lifecycleScope.launch { repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { PhoneSync.loop(this@MainActivity, repo) } }
         // A notification's action runs once: not again when Android restores the screen or it is opened from recent apps.

@@ -2,6 +2,9 @@
 
 package com.imad.planner
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import kotlinx.coroutines.launch
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -60,12 +63,41 @@ fun PrayerSheet(s: Settings, today: LocalDate, close: () -> Unit, set: (String, 
                 }
             }
             Muted(
-                if (p.source == "table") "المصدر: الجدول اللي لصقته" + (s.prayersUntil?.let { " (مغطّي لحد ${dayLabel(it)})" } ?: "")
-                else "المصدر: حساب تقريبي (غزة، العصر شافعي) مصحَّح على آخر جدول. الصق جدول الشهر الجديد عشان يرجع دقيق."
+                if (p.source == "table") "محفوظة لحد ${s.prayersUntil?.let { dayLabel(it) } ?: "—"}"
+                else "تقريبية (غزة، العصر شافعي) مصحَّحة على آخر جدول. حدّثها من الإنترنت تحت."
             )
         }
         Panel {
-            Text("جدول الشهر الجديد", style = MaterialTheme.typography.titleMedium)
+            // Times from the internet: fetched by themselves when the table is about to run out, or now with the button.
+            val repo = remember { Repository.get(context) }
+            val scope = rememberCoroutineScope()
+            var auto by remember { mutableStateOf(true) }
+            var lastAt by remember { mutableStateOf<Long?>(null) }
+            var note by remember { mutableStateOf("") }
+            var busy by remember { mutableStateOf(false) }
+            LaunchedEffect(s.prayers) {
+                auto = repo.store.meta("prayersAuto") != "0"
+                lastAt = repo.store.meta("prayersOnlineAt")?.toLongOrNull()
+            }
+            Text("مواقيت تلقائية من الإنترنت", style = MaterialTheme.typography.titleMedium)
+            Muted("بتنزل مواقيت غزة لهالشهر والشهر الجاي لحالها لما الجدول يقرّب يخلص، ومضبوطة على جدولك القديم. ما في داعي تصوّر ورقة.")
+            SwitchRow("تحديث تلقائي", auto) { on -> auto = on; set("prayersAuto", if (on) "1" else "0") }
+            lastAt?.let { Muted("آخر تحديث: ${dayLabel(Clock.dayOf(it))} ${fmt12(Clock.minuteOfDay(it))}") }
+            Secondary(if (busy) "عم ينزّل…" else "تحديث من الإنترنت هلأ", {
+                if (busy) return@Secondary
+                busy = true; note = ""
+                scope.launch {
+                    note = runCatching { repo.updatePrayersOnline(force = true) }
+                        .fold({ n -> if (n > 0) "انضافت مواقيت $n يوم ✓" else "المواقيت محدّثة، ما في أيام جديدة" },
+                            { "ما زبط التحديث: تأكد من النت (${it.message ?: it.javaClass.simpleName})" })
+                    lastAt = repo.store.meta("prayersOnlineAt")?.toLongOrNull()
+                    busy = false
+                }
+            }, Modifier.fillMaxWidth())
+            if (note.isNotBlank()) Muted(note)
+        }
+        Panel {
+            Text("جدول من ورقة (اختياري)", style = MaterialTheme.typography.titleMedium)
             s.prayersUntil?.let { until ->
                 val left = java.time.temporal.ChronoUnit.DAYS.between(today, until)
                 if (left <= 7) Text(if (left < 0) "الجدول خلص من ${-left} يوم: الأوقات هلأ تقريبية." else "الجدول بيخلص بعد $left أيام (${dayLabel(until)}).",
