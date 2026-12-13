@@ -39,3 +39,9 @@ A logcat -d -b crash > shots/crash.txt
 A shell am start -S -n $P/.MainActivity --es open settings; shot 05-settings 6
 for i in 1 2 3 4 5 6; do A shell input swipe 540 2000 540 500 250; sleep 1; done; shot 06-settings-sync 3
 A logcat -d -b crash > shots/crash.txt
+# 0.39: prayer times from the internet: fetched at start-up when the table runs out; the prayer screen shows it.
+sleep 10
+A shell "sqlite3 /data/data/$P/databases/*.db \"select key, length(value) from meta where key in ('prayersOnlineAt','prayerCalib','prayers'); select substr(value, -60) from meta where key='prayers';\"" | tee shots/prayers-online.txt || true
+A shell am start -S -n $P/.MainActivity --es open prayers; shot 07-prayers 6
+for i in 1 2; do A shell input swipe 540 1800 540 900 250; sleep 1; done; shot 08-prayers-online 3
+A logcat -d -b crash > shots/crash.txt
