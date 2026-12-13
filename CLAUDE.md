@@ -51,6 +51,12 @@ They hold the decisions, the state, the design tokens and the open questions. Th
 - `android/google-services.json` is not in git; CI writes it from the `GOOGLE_SERVICES_JSON` secret (set by the user). The computer gets `firebase.properties` from it at build time.
 - Not tested yet (needs the user's real devices): Google sign-in on the phone, pairing, real round trips. Emulator and CI cannot sign in.
 
+## Prayer times and notifications (0.39 / 0.40, computer 1.4.0)
+
+- `PrayerOnline.kt` (shared): api.aladhan.com month calendar for Gaza, method 5, Shafi'i asr, tz Asia/Gaza. The first time it learns the average per-prayer difference from the user's saved sheet (`prayerCalib`, over 30 min ignored). `Repository.updatePrayersOnline()` runs at start-up when the table covers < 10 days (at most every 6 h, `prayersTried` is device-only), or now from the prayer screen; switch `prayersAuto`. Sheet days are never replaced.
+- `NotifyUi.kt`: Settings → الإشعارات والأصوات. `notifyAll` silences everything, `planNotes` the planning prompts. Adhan (kind `adhan`) has its own channel and sound, plays once, 5 min limit; the reminder before prayer has its own channel. Sounds are device prefs (`alarms` prefs: `adhanSound`, `prayerSound`). Bundled adhans in `res/raw`, credits in `docs/SOUNDS.md`.
+- Emulator route `--es open adhan` rings a test adhan.
+
 ## Next work
 
 - The user tries sign-in and pairing; fix what shows up.
