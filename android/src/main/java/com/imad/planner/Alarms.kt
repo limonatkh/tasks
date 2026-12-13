@@ -36,8 +36,56 @@ object Alarms {
     /** Every ringing alarm stops by itself after this long; there is no endless ringing. */
     const val RING_LIMIT_MS = 90_000L
 
-    const val PRAYER_CHANNEL = "planner_prayer_v1"
+    private const val PRAYER_PREFIX = "planner_prayer_"
+    private const val ADHAN_PREFIX = "planner_adhan_"
     const val NOTE_CHANNEL = "planner_note_v1"
+
+    /** Longest adhan we ring before the notification goes away by itself. */
+    const val ADHAN_LIMIT_MS = 5 * 60_000L
+
+    /** A sound the user can choose: bundled adhan recordings (docs/SOUNDS.md) or the phone's own alarm tone. */
+    data class Sound(val key: String, val name: String)
+
+    val adhans = listOf(Sound("raw:adhan_azeez", "أذان ١ (عاقب عزيز)"), Sound("raw:adhan_mahfoudou", "أذان ٢ (محفوظ)"), Sound("alarm", "صوت منبه الجوال"))
+    val reminders = listOf(Sound("alarm", "صوت منبه الجوال"), Sound("notification", "صوت إشعار قصير"), Sound("raw:adhan_azeez", "أذان ١"), Sound("raw:adhan_mahfoudou", "أذان ٢"))
+
+    /** "raw:name" | "alarm" | "notification" | "silent" | a content URI from the phone's tone picker. */
+    fun uriOf(context: Context, key: String): android.net.Uri? = when {
+        key == "silent" -> null
+        key == "alarm" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM)
+        key == "notification" -> RingtoneManager.getDefaultUri(RingtoneManager.TYPE_NOTIFICATION)
+        key.startsWith("raw:") -> android.net.Uri.parse("android.resource://${context.packageName}/raw/${key.removePrefix("raw:")}")
+        else -> android.net.Uri.parse(key)
+    }
+
+    fun adhanKey(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("adhanSound", null) ?: "raw:adhan_azeez"
+    fun reminderKey(context: Context): String = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString("prayerSound", null) ?: "alarm"
+
+    fun setAdhan(context: Context, key: String) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("adhanSound", key).apply(); channels(context) }
+    fun setReminder(context: Context, key: String) { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString("prayerSound", key).apply(); channels(context) }
+
+    /** The name shown for a sound key: one of ours, or the phone tone's own title. */
+    fun soundName(context: Context, key: String): String = (adhans + reminders).firstOrNull { it.key == key }?.name
+        ?: if (key == "silent") "بدون صوت" else uriOf(context, key)?.let { runCatching { RingtoneManager.getRingtone(context, it)?.getTitle(context) }.getOrNull() } ?: "نغمة من الجوال"
+
+    private fun prayerChannel(context: Context) = PRAYER_PREFIX + reminderKey(context).hashCode().toUInt().toString(16)
+    private fun adhanChannel(context: Context) = ADHAN_PREFIX + adhanKey(context).hashCode().toUInt().toString(16)
+
+    /** Plays a sound now inside the settings screen, to listen before choosing. One at a time. */
+    private var preview: android.media.MediaPlayer? = null
+    fun play(context: Context, key: String) {
+        stopPreview()
+        val uri = uriOf(context, key) ?: return
+        preview = runCatching {
+            android.media.MediaPlayer().apply {
+                setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build())
+                setDataSource(context, uri)
+                setOnCompletionListener { stopPreview() }
+                prepare(); start()
+            }
+        }.getOrNull()
+    }
+    fun stopPreview() { preview?.let { runCatching { it.stop() }; it.release() }; preview = null }
 
     /** The task sound the user picked; by default a short notification tone, not the wake-up alarm. */
     fun soundUri(context: Context): android.net.Uri? {
@@ -56,8 +104,12 @@ object Alarms {
     fun channels(context: Context) {
         val nm = context.getSystemService(NotificationManager::class.java)
         val id = alarmChannel(context)
-        nm.notificationChannels.filter { (it.id.startsWith(ALARM_PREFIX) || it.id == "planner_alarm_v1") && it.id != id }
-            .forEach { nm.deleteNotificationChannel(it.id) }
+        val prayerId = prayerChannel(context)
+        val adhanId = adhanChannel(context)
+        nm.notificationChannels.filter {
+            (it.id.startsWith(ALARM_PREFIX) || it.id == "planner_alarm_v1") && it.id != id ||
+                (it.id.startsWith(PRAYER_PREFIX) && it.id != prayerId) || (it.id.startsWith(ADHAN_PREFIX) && it.id != adhanId)
+        }.forEach { nm.deleteNotificationChannel(it.id) }
         val alarm = NotificationChannel(id, "تنبيهات المهام", NotificationManager.IMPORTANCE_HIGH).apply {
             description = "ترن عند انتهاء مهمة وبدء التالية"
             setSound(
@@ -73,10 +125,11 @@ object Alarms {
         val timer = NotificationChannel(TIMER_CHANNEL, "المؤقت الجاري", NotificationManager.IMPORTANCE_LOW).apply {
             setShowBadge(false)
         }
-        val prayer = NotificationChannel(PRAYER_CHANNEL, "منبهات الصلاة", NotificationManager.IMPORTANCE_HIGH).apply {
-            description = "ترن زي المنبه قبل الصلاة أو مع وقتها"
+        // "planner_prayer_v1" was the only prayer channel before 0.40; it rang with the alarm tone.
+        val prayer = NotificationChannel(prayerId, "تذكير قبل الصلاة", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "يرن قبل وقت الصلاة بالدقائق اللي اخترتها"
             setSound(
-                RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),
+                uriOf(context, reminderKey(context)),
                 AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
             )
             enableVibration(true)
@@ -87,6 +140,19 @@ object Alarms {
         val note = NotificationChannel(NOTE_CHANNEL, "ملخصات وتذكيرات", NotificationManager.IMPORTANCE_DEFAULT).apply {
             description = "ملخص الصبح وتذكير آخر كل فترة"
         }
+        val adhan = NotificationChannel(adhanId, "الأذان", NotificationManager.IMPORTANCE_HIGH).apply {
+            description = "صوت الأذان مع دخول وقت الصلاة"
+            setSound(
+                uriOf(context, adhanKey(context)),
+                AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_ALARM).setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION).build()
+            )
+            enableVibration(true)
+            vibrationPattern = longArrayOf(0, 500)
+            setBypassDnd(true)
+            lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+        }
+        nm.deleteNotificationChannel("planner_prayer_v1")
+        nm.createNotificationChannel(adhan)
         nm.createNotificationChannel(alarm)
         nm.createNotificationChannel(timer)
         nm.createNotificationChannel(prayer)
@@ -151,14 +217,14 @@ object Alarms {
                 ?.let { am.cancel(it); it.cancel() }
         }
         val now = System.currentTimeMillis()
-        val list = if (settings.alarms) taskEvents(tasks, now, settings).filter { it.at > now }.toMutableList() else mutableListOf()
-        list += dayEvents(tasks, now, settings).filter { it.at > now }
+        val list = if (settings.alarms && settings.notifyAll) taskEvents(tasks, now, settings).filter { it.at > now }.toMutableList() else mutableListOf()
+        if (settings.notifyAll) list += dayEvents(tasks, now, settings).filter { it.at > now }
         val tomorrow = Clock.epoch(Clock.today().plusDays(1), 1)
         list += Event(tomorrow, "", "", null, false, silent = true)
         // Sleep time: the day ends; ask what to do with what is left.
         val sleepAt = Clock.epoch(Clock.today(), settings.dayEnd)
         val left = tasks.count { it.open }
-        if (sleepAt > now && left > 0) list += Event(sleepAt, "انتهى يومك", "$left مهام ما خلصت", null, false, close = true)
+        if (settings.notifyAll && sleepAt > now && left > 0) list += Event(sleepAt, "انتهى يومك", "$left مهام ما خلصت", null, false, close = true)
         list.forEachIndexed { i, e ->
             val intent = Intent(context, AlarmReceiver::class.java)
                 .putExtra("title", e.title).putExtra("text", e.text).putExtra("task", e.taskId)
@@ -202,14 +268,14 @@ object Alarms {
                 val name = Prayer.names.getValue(k)
                 val before = s.alarmBefore(k)
                 if (before > 0) out += Event(at - before * 60_000L, "صلاة $name بعد $before دقيقة", "الساعة ${fmt12(p.at(k))}", null, false, kind = "prayer")
-                if (s.alarmAtAdhan(k)) out += Event(at, "حان وقت صلاة $name", fmt12(p.at(k)), null, false, kind = "prayer")
+                if (s.alarmAtAdhan(k)) out += Event(at, "حان وقت صلاة $name", fmt12(p.at(k)), null, false, kind = if (k == "sunrise") "prayer" else "adhan")
             }
         }
         // Planning prompts: the month on its first day, the week on Friday at fajr, the next day before sleep.
         val p0 = s.prayersOn(today)
-        if (today.dayOfMonth == 1) out += Event(Clock.epoch(today, s.dayStart), "أول الشهر: خطط أسابيعه", "حدد هدف كل أسبوع لكل مهمة", null, false, kind = "note", open = "month")
-        if (today.dayOfWeek == java.time.DayOfWeek.FRIDAY) out += Event(Clock.epoch(today, p0.fajr + 20), "أول الأسبوع: وزّع أهدافه على الأيام", "خطة الأسبوع", null, false, kind = "note", open = "week")
-        out += Event(Clock.epoch(today, s.dayEnd - 30), "رتّب مهام بكرا", "اسحب المهام لفترات بكرا", null, false, kind = "note", open = "day")
+        if (s.planNotes && today.dayOfMonth == 1) out += Event(Clock.epoch(today, s.dayStart), "أول الشهر: خطط أسابيعه", "حدد هدف كل أسبوع لكل مهمة", null, false, kind = "note", open = "month")
+        if (s.planNotes && today.dayOfWeek == java.time.DayOfWeek.FRIDAY) out += Event(Clock.epoch(today, p0.fajr + 20), "أول الأسبوع: وزّع أهدافه على الأيام", "خطة الأسبوع", null, false, kind = "note", open = "week")
+        if (s.planNotes) out += Event(Clock.epoch(today, s.dayEnd - 30), "رتّب مهام بكرا", "اسحب المهام لفترات بكرا", null, false, kind = "note", open = "day")
         if (!s.prayerMode) return out
         val periods = s.periodsOn(today)
         if (s.morningNote) {
@@ -255,7 +321,7 @@ object Alarms {
 
     fun prayerRing(context: Context, id: Int, title: String, text: String) {
         channels(context)
-        val n = NotificationCompat.Builder(context, PRAYER_CHANNEL)
+        val n = NotificationCompat.Builder(context, prayerChannel(context))
             .setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
             .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_ALARM)
             .setAutoCancel(true).setContentIntent(openApp(context)).setFullScreenIntent(openApp(context), true)
@@ -263,6 +329,19 @@ object Alarms {
             .setTimeoutAfter(RING_LIMIT_MS)
             .build()
         n.flags = n.flags or Notification.FLAG_INSISTENT
+        try { NotificationManagerCompat.from(context).notify(id, n) } catch (_: SecurityException) {}
+    }
+
+    /** The adhan plays once to its end (not over and over), and "إيقاف" stops it. */
+    fun adhanRing(context: Context, id: Int, title: String, text: String) {
+        channels(context)
+        val n = NotificationCompat.Builder(context, adhanChannel(context))
+            .setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
+            .setPriority(NotificationCompat.PRIORITY_MAX).setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setAutoCancel(true).setContentIntent(openApp(context))
+            .addAction(0, "إيقاف", ActionReceiver.intent(context, ActionReceiver.DISMISS, null, id))
+            .setTimeoutAfter(ADHAN_LIMIT_MS)
+            .build()
         try { NotificationManagerCompat.from(context).notify(id, n) } catch (_: SecurityException) {}
     }
 
@@ -359,6 +438,7 @@ class AlarmReceiver : BroadcastReceiver() {
             return
         }
         when (intent.getStringExtra("kind")) {
+            "adhan" -> { Alarms.adhanRing(context, intent.getIntExtra("id", 2), intent.getStringExtra("title") ?: "", intent.getStringExtra("text") ?: ""); return }
             "prayer" -> { Alarms.prayerRing(context, intent.getIntExtra("id", 2), intent.getStringExtra("title") ?: "", intent.getStringExtra("text") ?: ""); return }
             "note", "period" -> { Alarms.note(context, intent.getIntExtra("id", 2), intent.getStringExtra("title") ?: "", intent.getStringExtra("text") ?: "", intent.getStringExtra("period") ?: "", intent.getStringExtra("open") ?: ""); return }
             "pomo" -> {

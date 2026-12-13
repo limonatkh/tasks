@@ -15,8 +15,8 @@ android {
         applicationId = "com.imad.planner"
         minSdk = 26
         targetSdk = 35
-        versionCode = 40
-        versionName = "0.39"
+        versionCode = 41
+        versionName = "0.40"
     }
 
     // Release APKs come out unsigned here and are signed by scripts/sign.sh in CI with the private key

@@ -45,3 +45,18 @@ A shell "sqlite3 /data/data/$P/databases/*.db \"select key, length(value) from m
 A shell am start -S -n $P/.MainActivity --es open prayers; shot 07-prayers 6
 for i in 1 2; do A shell input swipe 540 1800 540 900 250; sleep 1; done; shot 08-prayers-online 3
 A logcat -d -b crash > shots/crash.txt
+# 0.40: the adhan rings from the bundled sound and keeps playing (not cut after a moment); the notifications screen.
+A shell am start -S -n $P/.MainActivity --es open adhan; sleep 20
+A shell dumpsys notification --noredact | grep -A3 -i 'planner_adhan' | head -20 > shots/adhan.txt || true
+A shell dumpsys audio | grep -iE 'usage=USAGE_ALARM|state:started|AudioPlaybackConfiguration' | head -20 >> shots/adhan.txt || true
+shot 09-adhan 1
+A shell am start -S -n $P/.MainActivity --es open settings; sleep 6
+b=""; for i in 1 2 3 4 5 6 7 8; do
+  A shell uiautomator dump /sdcard/ui.xml >/dev/null; b=$(A shell cat /sdcard/ui.xml | grep -o 'text="الإشعارات والأصوات"[^>]*bounds="[^"]*"' | tail -1 | grep -o 'bounds="[^"]*"' | sed 's/bounds=//; s/"//g; s/\]\[/ /; s/[][]//g; s/,/ /g')
+  [ -n "$b" ] && break; A shell input swipe 540 1700 540 900 250; sleep 1
+done
+echo "button: $b" >> shots/adhan.txt
+if [ -n "$b" ]; then set -- $b; A shell input tap $(( ($1+$3)/2 )) $(( ($2+$4)/2 )); fi
+shot 10-notify 4
+A shell input swipe 540 1800 540 700 250; shot 11-notify-more 2
+A logcat -d -b crash > shots/crash.txt

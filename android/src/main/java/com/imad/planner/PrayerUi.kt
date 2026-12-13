@@ -137,7 +137,7 @@ fun PrayerSheet(s: Settings, today: LocalDate, close: () -> Unit, set: (String, 
         }
         Panel {
             Text("منبهات الصلاة", style = MaterialTheme.typography.titleMedium)
-            Muted("بترن زي المنبه. لكل صلاة: قبلها بكم دقيقة، ومع وقتها.")
+            Muted("لكل صلاة: تذكير قبلها بكم دقيقة، والأذان مع وقتها. الأصوات من الإعدادات ← الإشعارات والأصوات.")
             Prayer.keys.forEach { k ->
                 val before = s.alarmBefore(k)
                 val at = s.alarmAtAdhan(k)
@@ -149,7 +149,7 @@ fun PrayerSheet(s: Settings, today: LocalDate, close: () -> Unit, set: (String, 
                         TextButton(onClick = { save((before - 5).coerceAtLeast(5), at) }) { Text("−") }
                         TextButton(onClick = { save((before + 5).coerceAtMost(120), at) }) { Text("+") }
                     }
-                    FilterChip(selected = at, onClick = { save(before, !at) }, label = { Text("مع الوقت") })
+                    FilterChip(selected = at, onClick = { save(before, !at) }, label = { Text(if (k == "sunrise") "مع الوقت" else "أذان") })
                 }
             }
         }
@@ -159,7 +159,7 @@ fun PrayerSheet(s: Settings, today: LocalDate, close: () -> Unit, set: (String, 
                 Field(before, "دقائق قبل", { before = it; digits(it).toIntOrNull()?.let { v -> if (v in 0..60) set("prayerBefore", v.toString()) } }, numeric = true, modifier = Modifier.weight(1f))
                 Field(after, "دقائق بعد", { after = it; digits(it).toIntOrNull()?.let { v -> if (v in 0..90) set("prayerAfter", v.toString()) } }, numeric = true, modifier = Modifier.weight(1f))
             }
-            Muted("ما بينحط شي بهاد الوقت. ما في أذان من التطبيق.")
+            Muted("ما بينحط شي بهاد الوقت.")
             Field(nap, "نومة بعد الفجر (دقائق، ٠ = بدون)", { nap = it; digits(it).toIntOrNull()?.let { v -> if (v in 0..300) set("fajrNap", v.toString()) } }, numeric = true)
         }
         Panel {

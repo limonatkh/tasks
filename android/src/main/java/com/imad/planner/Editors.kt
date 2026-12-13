@@ -584,6 +584,8 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         if (res.resultCode == android.app.Activity.RESULT_OK) { Alarms.setSound(context, uri); soundName = soundTitle(context) }
     }
     var pick by remember { mutableStateOf<String?>(null) }
+    var notifyOpen by remember { mutableStateOf(false) }
+    if (notifyOpen) { NotificationsSheet(s, { notifyOpen = false }, set, { notifyOpen = false; openPrayers() }, test); return }
     var gap by remember { mutableStateOf(s.gap.toString()) }
     var extend by remember { mutableStateOf(s.extend.toString()) }
     var morning by remember { mutableStateOf((s.morning / 60.0).let { if (it % 1.0 == 0.0) it.toInt().toString() else it.toString() }) }
@@ -632,10 +634,6 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
                     }, label = { Text(l) })
                 }
             }
-        }
-        if (s.prayerMode) {
-            SwitchRow("إشعار الصبح بخطة اليوم", s.morningNote) { set("morningNote", if (it) "1" else "0") }
-            SwitchRow("تذكير آخر كل فترة فيها مهام باقية", s.periodNote) { set("periodNote", if (it) "1" else "0") }
         }
         HorizontalDivider()
         Text("الدوام", style = MaterialTheme.typography.titleMedium)
@@ -688,32 +686,10 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         Field(gap, "فاصل بين المهام (دقائق)", { gap = it; digits(it).toIntOrNull()?.let { v -> if (v in 0..120) set("gap", v.toString()) } }, numeric = true)
         Field(extend, "مدة التمديد (دقائق)", { extend = it; digits(it).toIntOrNull()?.let { v -> if (v in 1..240) set("extend", v.toString()) } }, numeric = true)
         HorizontalDivider()
-        SwitchRow("المنبه عند انتهاء وبدء المهام", s.alarms) { set("alarms", if (it) "1" else "0") }
-        Muted("المنبه بيرن ويرجّ لحد دقيقة ونص كحد أقصى، وبعدها بيطفي لحاله.")
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("صوت تنبيه المهام: $soundName", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-            TextButton(onClick = {
-                soundPicker.launch(Intent(android.media.RingtoneManager.ACTION_RINGTONE_PICKER)
-                    .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TYPE, android.media.RingtoneManager.TYPE_NOTIFICATION or android.media.RingtoneManager.TYPE_ALARM)
-                    .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_TITLE, "صوت تنبيه المهام")
-                    .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT, false)
-                    .putExtra(android.media.RingtoneManager.EXTRA_RINGTONE_EXISTING_URI, Alarms.soundUri(context)))
-            }) { Text("اختيار") }
-        }
-        Muted("منفصل عن منبه التصحاية؛ الافتراضي صوت إشعار قصير.")
-        Secondary("تجربة المنبه", test, Modifier.fillMaxWidth())
-        if (!Alarms.canExact(context)) {
-            Text("المنبه الدقيق غير مسموح، قد يتأخر الرنين.", color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodyLarge)
-            Secondary("السماح بالمنبه الدقيق", {
-                if (Build.VERSION.SDK_INT >= 31) context.startActivity(Intent(AndroidSettings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + context.packageName)))
-            }, Modifier.fillMaxWidth())
-        }
-        Secondary("إعدادات الإشعارات", {
-            context.startActivity(Intent(AndroidSettings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(AndroidSettings.EXTRA_APP_PACKAGE, context.packageName))
-        }, Modifier.fillMaxWidth())
-        Secondary("استثناء من توفير البطارية", {
-            context.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
-        }, Modifier.fillMaxWidth())
+        Text("الإشعارات والأصوات", style = MaterialTheme.typography.titleMedium)
+        Muted(if (!s.notifyAll) "التطبيق ساكت هلأ: ولا منبه ولا إشعار." else "منبهات المهام، تذكير الصلاة والأذان، والملخصات، وأصواتها.")
+        Secondary("الإشعارات والأصوات", { notifyOpen = true }, Modifier.fillMaxWidth())
+        HorizontalDivider()
         val theme = LocalThemeChoice.current
         Text("الشكل", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -726,7 +702,7 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         Muted("النقاط بتنحسب من سجلّك الحقيقي: دقائق المؤقت والمهام المنجزة وأهدافك. إطفاؤها بيخفيها وما بيمسح إشي.")
         HorizontalDivider()
         SyncSection()
-        Muted("الإصدار 0.39")
+        Muted("الإصدار 0.40")
     }
     pick?.let { key ->
         val initial = when (key) { "dayStart" -> s.dayStart; "dayEnd" -> s.dayEnd; "workEnd" -> s.workEnd; "jobStart" -> s.jobStart; "jobEnd" -> s.jobEnd; else -> s.sportEnd }
