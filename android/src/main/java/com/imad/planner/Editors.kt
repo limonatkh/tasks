@@ -575,7 +575,7 @@ fun NewGoalSheet(today: LocalDate, close: () -> Unit, saveGoal: (Goal, Rule?) ->
 // ---------------- Settings ----------------
 
 @Composable
-fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit, openGroups: () -> Unit, openPrayers: () -> Unit = {}, xpOn: Boolean = true, test: () -> Unit) {
+fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit, openGroups: () -> Unit, openPrayers: () -> Unit = {}, xpOn: Boolean = true, startSection: String? = null, test: () -> Unit) {
     val context = LocalContext.current
     var soundName by remember { mutableStateOf(soundTitle(context)) }
     val soundPicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
@@ -585,6 +585,7 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
     }
     var pick by remember { mutableStateOf<String?>(null) }
     var notifyOpen by remember { mutableStateOf(false) }
+    var section by remember { mutableStateOf(startSection) }
     if (notifyOpen) { NotificationsSheet(s, { notifyOpen = false }, set, { notifyOpen = false; openPrayers() }, test); return }
     var gap by remember { mutableStateOf(s.gap.toString()) }
     var extend by remember { mutableStateOf(s.extend.toString()) }
@@ -598,11 +599,23 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
             TextButton(onClick = { pick = key }) { Text("تغيير") }
         }
     }
-    Sheet("الإعدادات", close) {
-        // The two things people look for most, first.
-        Secondary("الإشعارات والأصوات" + if (!s.notifyAll) " (ساكت)" else "", { notifyOpen = true }, Modifier.fillMaxWidth())
-        Secondary("مواقيت الصلاة", openPrayers, Modifier.fillMaxWidth())
-        HorizontalDivider()
+    val titles = mapOf("day" to "يومي", "tasks" to "المهام", "look" to "الشكل", "sync" to "التزامن مع الكمبيوتر")
+    Sheet(titles[section] ?: "الإعدادات", close) {
+        if (section != null) {
+            TextButton(onClick = { section = null }) { Text("→ كل الإعدادات") }
+        }
+        when (section) {
+            null -> {
+                // A short list; each part opens on its own instead of one very long page.
+                SettingsRow("الإشعارات والأصوات", if (!s.notifyAll) "التطبيق ساكت هلأ" else "المنبهات، الأذان، الملخصات وأصواتها") { notifyOpen = true }
+                SettingsRow("مواقيت الصلاة", "من الإنترنت تلقائي، والتعديل بالدقائق", openPrayers)
+                SettingsRow("يومي", "الصحوة ${fmt12(s.dayStart)} · النوم ${fmt12(s.dayEnd)} · " + (if (s.prayerMode) "حسب الصلاة" else "حسب الساعات")) { section = "day" }
+                SettingsRow("المهام", "السحب، العرض، المؤقت، الفواصل والتمارين") { section = "tasks" }
+                SettingsRow("الشكل", "الألوان، الحركة، النقاط، الرسوم أو القوائم") { section = "look" }
+                SettingsRow("التزامن مع الكمبيوتر", if (PhoneSync.owner(context) != null) "مربوط بحساب Google" else "مش مربوط") { section = "sync" }
+                Muted("الإصدار 0.41")
+            }
+            "day" -> {
         Text("شكل اليوم", style = MaterialTheme.typography.titleMedium)
         timeRow("الصحوة", "dayStart", s.dayStart)
         timeRow("النوم", "dayEnd", s.dayEnd)
@@ -621,25 +634,8 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         }
         Muted(if (s.prayerMode) "اليوم بينقسم لفترات بين الصلوات، وكل مجموعة إلها فترة (من «المجموعات وأوقاتها»). وقت الصلاة نفسه محجوز. السجل القديم ما بيتغير."
               else "اليوم بيتقسم حسب الساعات فوق (الصباح، الشغل، الرياضة).")
-        Secondary("مواقيت الصلاة ومنبهاتها", openPrayers, Modifier.fillMaxWidth())
         SwitchRow("أهداف أشهر الأرقام القياسية بإيدي بس (بدون اقتراح)", s.manualMonths) { set("manualMonths", if (it) "1" else "0") }
-        HorizontalDivider()
-        Text("طريقة العرض", style = MaterialTheme.typography.titleMedium)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = s.viewStyle == "charts", onClick = { set("viewStyle", "charts") }, label = { Text("رسوم بيانية") })
-            FilterChip(selected = s.viewStyle == "lists", onClick = { set("viewStyle", "lists") }, label = { Text("قوائم") })
-        }
-        listOf("reports" to "التقارير", "week" to "خطة الأسبوع", "plan" to "صفحة الخطة").forEach { (page, name) ->
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(name, Modifier.weight(1f))
-                listOf("" to "زي العام", "charts" to "رسوم", "lists" to "قوائم").forEach { (v, l) ->
-                    FilterChip(selected = (s.viewPages[page] ?: "") == v, onClick = {
-                        set("viewPages", org.json.JSONObject(s.viewPages.toMap()).apply { if (v.isEmpty()) remove(page) else put(page, v) }.toString())
-                    }, label = { Text(l) })
-                }
-            }
-        }
-        HorizontalDivider()
+                HorizontalDivider()
         Text("الدوام", style = MaterialTheme.typography.titleMedium)
         SwitchRow("عندي دوام بالنهار", s.jobOn) { set("jobOn", if (it) "1" else "0") }
         if (s.jobOn) {
@@ -659,7 +655,8 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
             FilterChip(selected = s.closeDefault != "close", onClick = { set("closeDefault", "carry") }, label = { Text("ترحيل لبكرا") })
             FilterChip(selected = s.closeDefault == "close", onClick = { set("closeDefault", "close") }, label = { Text("إغلاق بدون ترحيل") })
         }
-        HorizontalDivider()
+            }
+            "tasks" -> {
         Text("السحب لليسار على مهمة", style = MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = s.swipeAction == "carry", onClick = { set("swipeAction", "carry") }, label = { Text("ترحيل لبكرا") })
@@ -689,7 +686,8 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         Field(sportGap, "ساعات بين تمرين وتمرين", { sportGap = it; digits(it).toIntOrNull()?.let { v -> if (v in 0..8) set("sportGap", (v * 60).toString()) } }, numeric = true)
         Field(gap, "فاصل بين المهام (دقائق)", { gap = it; digits(it).toIntOrNull()?.let { v -> if (v in 0..120) set("gap", v.toString()) } }, numeric = true)
         Field(extend, "مدة التمديد (دقائق)", { extend = it; digits(it).toIntOrNull()?.let { v -> if (v in 1..240) set("extend", v.toString()) } }, numeric = true)
-        HorizontalDivider()
+            }
+            "look" -> {
         val theme = LocalThemeChoice.current
         Text("الشكل", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -700,9 +698,25 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         Muted("بتوقف الاحتفالات والحركات وبيضل كل إشي بمكانه. بتشتغل لحالها كمان إذا الجوال موقف الحركة.")
         SwitchRow("النقاط والمستويات", xpOn) { set("xp", if (it) "1" else "0") }
         Muted("النقاط بتنحسب من سجلّك الحقيقي: دقائق المؤقت والمهام المنجزة وأهدافك. إطفاؤها بيخفيها وما بيمسح إشي.")
-        HorizontalDivider()
-        SyncSection()
-        Muted("الإصدار 0.40")
+                HorizontalDivider()
+        Text("طريقة العرض", style = MaterialTheme.typography.titleMedium)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            FilterChip(selected = s.viewStyle == "charts", onClick = { set("viewStyle", "charts") }, label = { Text("رسوم بيانية") })
+            FilterChip(selected = s.viewStyle == "lists", onClick = { set("viewStyle", "lists") }, label = { Text("قوائم") })
+        }
+        listOf("reports" to "التقارير", "week" to "خطة الأسبوع", "plan" to "صفحة الخطة").forEach { (page, name) ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(name, Modifier.weight(1f))
+                listOf("" to "زي العام", "charts" to "رسوم", "lists" to "قوائم").forEach { (v, l) ->
+                    FilterChip(selected = (s.viewPages[page] ?: "") == v, onClick = {
+                        set("viewPages", org.json.JSONObject(s.viewPages.toMap()).apply { if (v.isEmpty()) remove(page) else put(page, v) }.toString())
+                    }, label = { Text(l) })
+                }
+            }
+        }
+            }
+            "sync" -> SyncSection()
+        }
     }
     pick?.let { key ->
         val initial = when (key) { "dayStart" -> s.dayStart; "dayEnd" -> s.dayEnd; "workEnd" -> s.workEnd; "jobStart" -> s.jobStart; "jobEnd" -> s.jobEnd; else -> s.sportEnd }
@@ -741,6 +755,20 @@ fun CloseDayDialog(todays: List<Task>, now: Long, close: () -> Unit, finish: (St
             Secondary("إغلاق بدون ترحيل", { finish("close") }, Modifier.fillMaxWidth())
             Muted("الجدول بيضل زي ما هو، وبتنسجّل بالتقرير إنها ما انعملت.")
         } else Action("إغلاق اليوم", { finish("close") }, Modifier.fillMaxWidth())
+    }
+}
+
+/** One line of the settings list: a name, and under it what it holds now. */
+@Composable
+private fun SettingsRow(title: String, summary: String, open: () -> Unit) {
+    Panel(Modifier.fillMaxWidth().clickable(onClick = open)) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text(title, style = MaterialTheme.typography.titleMedium)
+                Muted(summary)
+            }
+            Text("‹", style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
     }
 }
 

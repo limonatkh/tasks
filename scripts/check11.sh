@@ -37,7 +37,10 @@ A shell dumpsys package $P | grep -E "versionName" | tee shots/after-attack.txt
 A logcat -d -b crash > shots/crash.txt
 # 0.37: the sync section at the bottom of Settings (not signed in on the emulator).
 A shell am start -S -n $P/.MainActivity --es open settings; shot 05-settings 6
-for i in 1 2 3 4 5 6; do A shell input swipe 540 2000 540 500 250; sleep 1; done; shot 06-settings-sync 3
+A shell am start -S -n $P/.MainActivity --es open settings:sync; shot 06-settings-sync 6
+# 0.41: settings in sections.
+for k in day tasks look; do A shell am start -S -n $P/.MainActivity --es open settings:$k; shot 12-settings-$k 6; done
+A shell am start -S -n $P/.MainActivity --es open settings:day; sleep 6; for i in 1 2 3; do A shell input swipe 540 1800 540 700 250; sleep 1; done; shot 13-settings-day-more 2
 A logcat -d -b crash > shots/crash.txt
 # 0.39: prayer times from the internet: fetched at start-up when the table runs out; the prayer screen shows it.
 sleep 10

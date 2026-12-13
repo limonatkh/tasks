@@ -274,6 +274,7 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
     var monthEdit by remember { mutableStateOf<MonthTarget?>(null) }
     var yearTarget by remember { mutableStateOf<YearTarget?>(null) }
     var settingsOpen by remember { mutableStateOf(false) }
+    var settingsSection by remember { mutableStateOf<String?>(null) }
     var prayerOpen by remember { mutableStateOf(false) }
     var placeFor by remember { mutableStateOf<Task?>(null) }
     var periodFor by remember { mutableStateOf<Task?>(null) }
@@ -427,6 +428,7 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
             route == "askclose" -> closeDay = true
             route == "prayers" -> prayerOpen = true
             route == "settings" -> settingsOpen = true
+            route.startsWith("settings:") -> { settingsSection = route.removePrefix("settings:"); settingsOpen = true }
             route == "adhan" -> Alarms.adhanRing(context, 4998, "حان وقت صلاة الظهر", "تجربة الأذان")
             route == "rule48" -> { repo.store.allRules().firstOrNull { it.weekdays == 0 && it.everyHours >= 48 }?.let { r -> ruleEditor = r } }
             route == "closeday" -> { repo.closeDay("close"); snackbar.showSnackbar("انسكّر يوم ${repo.lastClosed}") }
@@ -724,7 +726,7 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
                 GoalLink(g.name, "${num(g.current)} من ${num(g.reference)}") { goalEditor = g }
             })
     }
-    if (settingsOpen) SettingsDialog(snap.settings, close = { settingsOpen = false }, set = { k, v -> act { repo.setSetting(k, v) } }, openGroups = { groupsOpen = true }, openPrayers = { prayerOpen = true }, xpOn = xpOn,
+    if (settingsOpen) SettingsDialog(snap.settings, close = { settingsOpen = false; settingsSection = null }, startSection = settingsSection, set = { k, v -> act { repo.setSetting(k, v) } }, openGroups = { groupsOpen = true }, openPrayers = { prayerOpen = true }, xpOn = xpOn,
         test = { Alarms.ring(context, 4999, "تجربة المنبه", "هكذا يرن عند انتهاء مهمة وبدء التالية", null, false) })
     if (closeDay) CloseDayDialog(snap.tasks.filter { it.day == today.toString() && it.state != "skipped" }, now, close = { closeDay = false },
         tomorrow = snap.tasks.filter { it.day == today.plusDays(1).toString() },
