@@ -599,6 +599,10 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         }
     }
     Sheet("الإعدادات", close) {
+        // The two things people look for most, first.
+        Secondary("الإشعارات والأصوات" + if (!s.notifyAll) " (ساكت)" else "", { notifyOpen = true }, Modifier.fillMaxWidth())
+        Secondary("مواقيت الصلاة", openPrayers, Modifier.fillMaxWidth())
+        HorizontalDivider()
         Text("شكل اليوم", style = MaterialTheme.typography.titleMedium)
         timeRow("الصحوة", "dayStart", s.dayStart)
         timeRow("النوم", "dayEnd", s.dayEnd)
@@ -685,10 +689,6 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         Field(sportGap, "ساعات بين تمرين وتمرين", { sportGap = it; digits(it).toIntOrNull()?.let { v -> if (v in 0..8) set("sportGap", (v * 60).toString()) } }, numeric = true)
         Field(gap, "فاصل بين المهام (دقائق)", { gap = it; digits(it).toIntOrNull()?.let { v -> if (v in 0..120) set("gap", v.toString()) } }, numeric = true)
         Field(extend, "مدة التمديد (دقائق)", { extend = it; digits(it).toIntOrNull()?.let { v -> if (v in 1..240) set("extend", v.toString()) } }, numeric = true)
-        HorizontalDivider()
-        Text("الإشعارات والأصوات", style = MaterialTheme.typography.titleMedium)
-        Muted(if (!s.notifyAll) "التطبيق ساكت هلأ: ولا منبه ولا إشعار." else "منبهات المهام، تذكير الصلاة والأذان، والملخصات، وأصواتها.")
-        Secondary("الإشعارات والأصوات", { notifyOpen = true }, Modifier.fillMaxWidth())
         HorizontalDivider()
         val theme = LocalThemeChoice.current
         Text("الشكل", style = MaterialTheme.typography.labelLarge)

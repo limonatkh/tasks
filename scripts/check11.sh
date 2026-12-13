@@ -52,7 +52,7 @@ A shell dumpsys audio | grep -iE 'usage=USAGE_ALARM|state:started|AudioPlaybackC
 shot 09-adhan 1
 A shell am start -S -n $P/.MainActivity --es open settings; sleep 6
 b=""; for i in 1 2 3 4 5 6 7 8; do
-  A shell uiautomator dump /sdcard/ui.xml >/dev/null; b=$(A shell cat /sdcard/ui.xml | grep -o 'text="الإشعارات والأصوات"[^>]*bounds="[^"]*"' | tail -1 | grep -o 'bounds="[^"]*"' | sed 's/bounds=//; s/"//g; s/\]\[/ /; s/[][]//g; s/,/ /g')
+  A shell uiautomator dump /sdcard/ui.xml >/dev/null; b=$(A shell cat /sdcard/ui.xml | grep -o 'text="الإشعارات والأصوات[^"]*"[^>]*bounds="[^"]*"' | tail -1 | grep -o 'bounds="[^"]*"' | sed 's/bounds=//; s/"//g; s/\]\[/ /; s/[][]//g; s/,/ /g')
   [ -n "$b" ] && break; A shell input swipe 540 1700 540 900 250; sleep 1
 done
 echo "button: $b" >> shots/adhan.txt
