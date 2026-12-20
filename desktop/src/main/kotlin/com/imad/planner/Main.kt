@@ -141,6 +141,18 @@ fun App(repo: Repository, store: MemoryStore, sync: DesktopSync?, dataFile: File
         }
     }
 
+    // The Desktop Board link (a folder on this laptop): tasks sent from the board come in, today's list goes out.
+    LaunchedEffect(ready) {
+        if (!ready) return@LaunchedEffect
+        while (true) {
+            withContext(Dispatchers.IO) {
+                runCatching { BoardLink.importInbox(repo) }
+                runCatching { BoardLink.export(repo) }
+            }
+            delay(5_000)
+        }
+    }
+
     val tasks by store.tasks().collectAsState(emptyList())
     val goals by store.goals().collectAsState(emptyList())
     val rules by store.rules().collectAsState(emptyList())

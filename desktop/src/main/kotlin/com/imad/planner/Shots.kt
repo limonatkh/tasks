@@ -15,6 +15,8 @@ import java.nio.file.Files
 fun main(args: Array<String>) {
     val out = File(args.getOrElse(0) { "build/shots" }).apply { mkdirs() }
     val tmp = Files.createTempDirectory("planner-shots").toFile()
+    // The board link writes under the home folder: point it at the temporary folder too.
+    System.setProperty("user.home", tmp.absolutePath)
     val store = MemoryStore()
     val base = DesktopPlatform()
     val platform = object : Platform by base { override val filesDir: File = tmp }
@@ -37,6 +39,7 @@ fun main(args: Array<String>) {
         }
         repo.replan()
     }
+    boardLinkCheck(repo, out)
     val desk = runBlocking {
         val metas = store.allMeta().associate { it.key to it.value }
         Desk(store.allTasks(), store.allGoals(), store.allRules(), store.allLogs(), metas, Settings.from(metas), today, System.currentTimeMillis())
@@ -65,4 +68,25 @@ fun main(args: Array<String>) {
     DeskNav.monthFirst = true; shot("9-month", 1); DeskNav.monthFirst = false
     DeskNav.routine.value = true; shot("10-routine", 1); DeskNav.routine.value = false
     kotlin.system.exitProcess(0)
+}
+
+/** The Desktop Board link, end to end on the throwaway store: fails the CI run when it breaks. */
+private fun boardLinkCheck(repo: Repository, out: File) = runBlocking {
+    val inbox = File(BoardLink.dir, "inbox").apply { mkdirs() }
+    check(BoardLink.dir.absolutePath.startsWith(System.getProperty("user.home"))) { "board link outside the test folder" }
+    File(inbox, "t1.json").writeText("""{"id":"t1","day":"tomorrow","titles":["اتصل بأبو محمد","Buy printer ink"," "]}""")
+    File(inbox, "bad.json").writeText("not json")
+    val added = BoardLink.importInbox(repo)
+    val tomorrow = Clock.today().plusDays(1).toString()
+    val got = repo.store.tasksOn(tomorrow).filter { it.id.startsWith("board:t1:") }.map { it.title }.sorted()
+    check(added == 2 && got == listOf("Buy printer ink", "اتصل بأبو محمد")) { "board import: added=$added got=$got" }
+    check(!File(inbox, "t1.json").exists() && File(inbox, "bad.json.bad").exists()) { "board inbox files not cleared" }
+    File(inbox, "t1.json").writeText("""{"id":"t1","day":"tomorrow","titles":["اتصل بأبو محمد","Buy printer ink"]}""")
+    check(BoardLink.importInbox(repo) == 0) { "board import added the same file twice" }
+    BoardLink.export(repo)
+    val today = org.json.JSONObject(File(BoardLink.dir, "today.json").readText())
+    check(today.getString("day") == Clock.today().toString() && today.getJSONArray("today").length() > 0) { "board export: $today" }
+    check((0 until today.getJSONArray("tomorrow").length()).any { today.getJSONArray("tomorrow").getJSONObject(it).getString("title") == "Buy printer ink" }) { "board export misses tomorrow" }
+    File(BoardLink.dir, "today.json").copyTo(File(out, "board-today.json"), overwrite = true)
+    println("board link ok: imported $added, today ${today.getJSONArray("today").length()}, tomorrow ${today.getJSONArray("tomorrow").length()}")
 }
