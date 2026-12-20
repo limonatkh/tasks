@@ -57,6 +57,12 @@ They hold the decisions, the state, the design tokens and the open questions. Th
 - `NotifyUi.kt`: Settings → الإشعارات والأصوات. `notifyAll` silences everything, `planNotes` the planning prompts. Adhan (kind `adhan`) has its own channel and sound, plays once, 5 min limit; the reminder before prayer has its own channel. Sounds are device prefs (`alarms` prefs: `adhanSound`, `prayerSound`). Bundled adhans in `res/raw`, credits in `docs/SOUNDS.md`.
 - Emulator route `--es open adhan` rings a test adhan.
 
+## Desktop Board link (computer 1.5.0, board 0.3.0)
+
+- The Desktop Board (separate project C:\projects\DesktopBoard, no git) talks to the computer app through `%USERPROFILE%\.desktop-board\planner-link`, no cloud.
+- `desktop/.../BoardLink.kt`: every 5 s `importInbox` reads `inbox/*.json` ({id, day: tomorrow|today|yyyy-mm-dd, titles}) and adds tasks with id `board:<file>:<n>` (30 min, never twice), then deletes the file; a bad file becomes `.bad`. `export` writes `today.json` (today + tomorrow) only when it changed.
+- `Shots.kt` `boardLinkCheck` tests this in CI (user.home points at the temp folder).
+
 ## Next work
 
 - The user tries sign-in and pairing; fix what shows up.
