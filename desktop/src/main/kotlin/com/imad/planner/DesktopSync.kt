@@ -120,6 +120,7 @@ class RestCloud(private val auth: DeviceAuth, private val owner: String) : Cloud
                 .put("table", sv(r.table)).put("id", sv(r.id))
                 .put("data", if (r.data == null) JSONObject().put("nullValue", JSONObject.NULL) else sv(r.data))
                 .put("at", JSONObject().put("integerValue", r.at.toString())).put("device", sv(r.device))
+                .put("changed", JSONObject().put("integerValue", r.changed.toString()))
             writes.put(JSONObject().put("update", JSONObject().put("name", "$docBase/users/$owner/rows/${docId(r.table, r.id)}").put("fields", fields)))
         }
         Http.call("POST", "$base:commit", JSONObject().put("writes", writes).toString(), auth.token())
@@ -134,8 +135,9 @@ class RestCloud(private val auth: DeviceAuth, private val owner: String) : Cloud
         val list = Http.call("POST", "$base/users/$owner:runQuery", q.toString(), auth.token())?.optJSONArray("list") ?: return emptyList()
         return (0 until list.length()).mapNotNull { i ->
             val f = list.getJSONObject(i).optJSONObject("document")?.optJSONObject("fields") ?: return@mapNotNull null
+            val at = f.optJSONObject("at")?.optString("integerValue")?.toLongOrNull() ?: 0L
             CloudRow(str(f, "table") ?: return@mapNotNull null, str(f, "id") ?: return@mapNotNull null, str(f, "data"),
-                f.optJSONObject("at")?.optString("integerValue")?.toLongOrNull() ?: 0L, str(f, "device") ?: "")
+                at, str(f, "device") ?: "", f.optJSONObject("changed")?.optString("integerValue")?.toLongOrNull() ?: at)
         }
     }
 
@@ -188,6 +190,7 @@ class DesktopSync(private val repo: Repository, private val inner: Store, val pr
     suspend fun syncNow(): SyncResult? {
         val owner = owner ?: return null
         val r = SyncEngine(inner, pending, prefs, RestCloud(auth, owner), device, repo::exclusive).syncOnce()
+        if (r.received > 0) repo.afterSync()
         prefs.set("lastSync", System.currentTimeMillis().toString())
         return r
     }

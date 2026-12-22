@@ -27,10 +27,12 @@ import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FieldValue
 import com.google.firebase.firestore.SetOptions
+import com.google.firebase.firestore.Source
 import com.google.firebase.firestore.firestore
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
+import kotlinx.coroutines.withTimeout
 import java.net.URLEncoder
 import java.util.UUID
 
@@ -47,19 +49,26 @@ class FirestoreCloud(private val owner: String) : Cloud {
     private val rows = Firebase.firestore.collection("users").document(owner).collection("rows")
 
     override suspend fun push(rows: List<CloudRow>) {
-        val batch = Firebase.firestore.batch()
-        rows.forEach { r ->
-            batch.set(this.rows.document(docId(r.table, r.id)), mapOf(
-                "table" to r.table, "id" to r.id, "data" to r.data, "at" to r.at, "device" to r.device,
-            ))
+        // A transaction fails without internet; a batch would wait in Firestore's own queue and be sent much later, over
+        // newer rows. What fails stays noted in [Pending] and goes with the next sync.
+        withTimeout(60_000) {
+            Firebase.firestore.runTransaction { tx ->
+                rows.forEach { r ->
+                    tx.set(this@FirestoreCloud.rows.document(docId(r.table, r.id)), mapOf(
+                        "table" to r.table, "id" to r.id, "data" to r.data, "at" to r.at, "device" to r.device, "changed" to r.changed,
+                    ))
+                }
+                null
+            }.await()
         }
-        batch.commit().await()
     }
 
     override suspend fun pull(since: Long): List<CloudRow> =
-        rows.whereGreaterThanOrEqualTo("at", since).get().await().documents.mapNotNull { d ->
+        // From the server only: the phone's own saved copy could hide what the computer sent.
+        withTimeout(60_000) { rows.whereGreaterThanOrEqualTo("at", since).get(Source.SERVER).await() }.documents.mapNotNull { d ->
+            val at = d.getLong("at") ?: 0L
             CloudRow(d.getString("table") ?: return@mapNotNull null, d.getString("id") ?: return@mapNotNull null,
-                d.getString("data"), d.getLong("at") ?: 0L, d.getString("device") ?: "")
+                d.getString("data"), at, d.getString("device") ?: "", d.getLong("changed") ?: at)
         }
 
     companion object {
@@ -90,6 +99,7 @@ object PhoneSync {
         val inner = (repo.store as? TrackingStore)?.inner ?: return null
         return runCatching {
             SyncEngine(inner, pending(context), prefs(context), FirestoreCloud(owner), device(context), repo::exclusive).syncOnce()
+                .also { if (it.received > 0) repo.afterSync() }
         }.onSuccess { prefs(context).set("lastSync", System.currentTimeMillis().toString()); status.value = "" }
             .onFailure { status.value = "ما زبط التزامن: ${it.message ?: it.javaClass.simpleName}" }.getOrNull()
     }

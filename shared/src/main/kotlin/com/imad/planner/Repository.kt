@@ -36,6 +36,23 @@ class Repository(val store: Store, val platform: Platform) {
     /** Runs [block] while no other change can run (the sync uses it to write rows that came from the other device). */
     suspend fun exclusive(block: suspend () -> Unit) = locked { block() }
 
+    /**
+     * What the app does by itself (making the day's tasks, arranging them, closing old days) is noted apart from what
+     * the person does, so in the sync it never covers a change made on the other device. Always inside the lock.
+     */
+    private suspend fun <T> automatic(block: suspend () -> T): T {
+        val tracked = store as? TrackingStore ?: return block()
+        val before = tracked.auto
+        tracked.auto = true
+        try { return block() } finally { tracked.auto = before }
+    }
+
+    /** After rows came from the other device: the same session made on both (older versions did that) stays once. */
+    suspend fun afterSync() = locked { automatic {
+        val today = Clock.today()
+        dedupeLocked(today.toString()); dedupeLocked(today.plusDays(1).toString())
+    } }
+
     private suspend fun settingsLocked(): Settings = Settings.from(Settings.KEYS.mapNotNull { k -> store.meta(k)?.let { k to it } }.toMap())
 
     suspend fun setSetting(key: String, value: String) = locked {
@@ -84,7 +101,9 @@ class Repository(val store: Store, val platform: Platform) {
 
     // ---------- seed ----------
 
-    suspend fun initialize() = locked {
+    suspend fun initialize() = locked { automatic { initializeLocked() } }
+
+    private suspend fun initializeLocked() {
         if (store.meta("seed-v2") == null) {
             platform.transaction { seedGoalsAndProjects(); store.put(Meta("seed-v2", "1")) }
         }
@@ -377,7 +396,9 @@ class Repository(val store: Store, val platform: Platform) {
     // ---------- recurrence ----------
 
     /** Creates the instances of due rules for [day]. Returns what was created. */
-    private suspend fun ensureDayLocked(day: LocalDate, only: String? = null): List<Task> {
+    private suspend fun ensureDayLocked(day: LocalDate, only: String? = null): List<Task> = automatic { makeDayLocked(day, only) }
+
+    private suspend fun makeDayLocked(day: LocalDate, only: String?): List<Task> {
         val today = Clock.today()
         val ds = day.toString(); val ts = today.toString()
         val all = store.allTasks()
@@ -385,6 +406,10 @@ class Repository(val store: Store, val platform: Platform) {
         val mem = memLastOf(plans)
         val created = mutableListOf<Task>()
         val byWeek = store.meta("sportByWeek") != "0"
+        val taken = all.map { it.id }.toSet()
+        // The same name on the phone and the computer, so a session made on both is one task, not two. When that name is
+        // taken (the session was moved to another day), this one gets its own.
+        fun idFor(r: Rule, phase: Int) = "day:${r.id}:$ds:$phase".takeIf { it !in taken } ?: UUID.randomUUID().toString()
         for (r in store.allRules().filter { (it.active || it.id == only) && (only == null || it.id == only) }) {
             // Training sessions are placed on days from the week plan, not by their own repeat.
             if (byWeek && only == null && r.category == "sport") continue
@@ -401,7 +426,7 @@ class Repository(val store: Store, val platform: Platform) {
             val plan = if (r.id.startsWith("plan-")) plans.firstOrNull { "plan-${it.id}" == r.id } else null
             val simPlan = plan?.let { PlanMath.project(it, ChronoUnit.DAYS.between(today, day).toInt().coerceAtLeast(0), mem, today) }
             if (r.id.startsWith("plan-") && simPlan == null) continue
-            val inst = buildInstances(r, day, simPlan, mem, simPlan?.let { monthTargetLocked(it, day) })
+            val inst = buildInstances(r, day, simPlan, mem, simPlan?.let { monthTargetLocked(it, day) }) { k -> idFor(r, k) }
                 .map { if (readyAt != null && readyAt > Clock.epoch(day, 0)) it.copy(notBefore = readyAt) else it }
             if (inst.isEmpty()) continue
             store.putAll(inst); created += inst
@@ -840,7 +865,7 @@ class Repository(val store: Store, val platform: Platform) {
     private suspend fun dedupeLocked(day: String) {
         val open = store.tasksOn(day).filter { it.open && !it.running && it.spent == 0L && it.doneUnits == 0 && it.ruleId != null && it.note != "keep" }
         val drop = open.groupBy { it.ruleId to it.phase }.values.filter { it.size > 1 }
-            .flatMap { g -> g.sortedWith(compareBy({ if (it.period.isNotEmpty() || it.pinned) 0 else 1 }, { it.created })).drop(1) }
+            .flatMap { g -> g.sortedWith(compareBy({ if (it.period.isNotEmpty() || it.pinned) 0 else 1 }, { it.created }, { it.id })).drop(1) }
         if (drop.isNotEmpty()) store.putAll(drop.map { it.copy(state = "skipped", note = if (it.note.startsWith("grp:")) it.note else "مكرر") })
     }
 
@@ -1075,12 +1100,12 @@ class Repository(val store: Store, val platform: Platform) {
         platform.updateWidget(store.tasksOn(Clock.today().toString()), settingsLocked())
     }
 
-    suspend fun refreshDay() = locked {
+    suspend fun refreshDay() = locked { automatic {
         autoCloseLocked()
         ensureDayLocked(Clock.today())
         Targets.weekStart(Clock.today()).let { ensureRoutineWeekLocked(it); syncSessionsLocked(it) }
         replanLocked()
-    }
+    } }
 
     /** Days that ended without the user choosing get the default from the settings. */
     private suspend fun autoCloseLocked() {
@@ -1172,7 +1197,9 @@ class Repository(val store: Store, val platform: Platform) {
         }
     }
 
-    private suspend fun replanLocked() {
+    private suspend fun replanLocked() = automatic { arrangeLocked() }
+
+    private suspend fun arrangeLocked() {
         val today = Clock.today()
         val ts = today.toString()
         val s = settingsLocked()

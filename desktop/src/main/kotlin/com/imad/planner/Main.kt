@@ -50,11 +50,13 @@ import androidx.compose.ui.window.application
 import androidx.compose.ui.window.rememberWindowState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 import java.time.LocalDate
 
@@ -113,6 +115,14 @@ fun App(repo: Repository, store: MemoryStore, sync: DesktopSync?, dataFile: File
                 snackbar.showSnackbar("ما قدرت أقرأ ملف البيانات، انحفظت نسخة منه باسم ${kept.name}")
             }
             Loading.on = false
+            // The phone's changes first, so today's plan is made from fresh data. Without internet it goes on after a
+            // moment; the sync loop below takes them later.
+            if (sync?.owner != null) {
+                val first = scope.async(Dispatchers.IO) { runCatching { sync.syncNow() } }
+                withTimeoutOrNull(12_000) { first.await() }
+                // Written at once: what was taken will not be sent again, so it must not wait for the first save below.
+                runCatching { saveAtomically(dataFile, repo.backup()) }
+            }
             runCatching { repo.initialize() }
             runCatching { repo.refreshDay() }
             // This and next month's prayer times from the internet when the table is about to run out.
@@ -166,7 +176,7 @@ fun App(repo: Repository, store: MemoryStore, sync: DesktopSync?, dataFile: File
     // A new day while the app stays open (after midnight): set up the new day's tasks, as the phone does when opened.
     var lastDay by remember { mutableStateOf(desk.today) }
     LaunchedEffect(desk.today, ready) {
-        if (ready && desk.today != lastDay) { lastDay = desk.today; withContext(Dispatchers.IO) { runCatching { repo.refreshDay() } } }
+        if (ready && desk.today != lastDay) { lastDay = desk.today; withContext(Dispatchers.IO) { runCatching { sync?.syncNow() }; runCatching { repo.refreshDay() } } }
     }
 
     val act: (suspend () -> Unit) -> Unit = { block ->
