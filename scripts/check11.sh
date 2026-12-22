@@ -49,10 +49,18 @@ A shell am start -S -n $P/.MainActivity --es open prayers; shot 07-prayers 6
 for i in 1 2; do A shell input swipe 540 1800 540 900 250; sleep 1; done; shot 08-prayers-online 3
 A logcat -d -b crash > shots/crash.txt
 # 0.40: the adhan rings from the bundled sound and keeps playing (not cut after a moment); the notifications screen.
-A shell am start -S -n $P/.MainActivity --es open adhan; sleep 20
-A shell dumpsys notification --noredact | grep -A3 -i 'planner_adhan' | head -20 > shots/adhan.txt || true
-A shell dumpsys audio | grep -iE 'usage=USAGE_ALARM|state:started|AudioPlaybackConfiguration' | head -20 >> shots/adhan.txt || true
-shot 09-adhan 1
+# 0.43: both Makkah recordings are fetched, saved among the phone's alarm tones, and ring from there.
+: > shots/adhan.txt
+for r in adhan adhan:fajr; do
+  A logcat -c
+  A shell am start -S -n $P/.MainActivity --es open $r
+  for i in $(seq 1 30); do sleep 3; A logcat -d -s Adhans:I | grep -q "fetched=" && break; done
+  sleep 15
+  { echo "== $r"; A logcat -d -s Adhans:I | grep fetched=; A shell dumpsys notification --noredact | grep -iE 'planner_adhan' | grep -iE 'mSound|channel=' | head -8
+    A shell dumpsys audio | grep -iE 'state:started' | head -5; } >> shots/adhan.txt || true
+  shot "09-${r/:/-}" 1
+done
+A shell content query --uri content://media/external/audio/media --projection _id:_display_name:_size:duration:is_alarm >> shots/adhan.txt || true
 A shell am start -S -n $P/.MainActivity --es open settings; sleep 6
 b=""; for i in 1 2 3 4 5 6 7 8; do
   A shell uiautomator dump /sdcard/ui.xml >/dev/null; b=$(A shell cat /sdcard/ui.xml | grep -o 'text="الإشعارات والأصوات[^"]*"[^>]*bounds="[^"]*"' | tail -1 | grep -o 'bounds="[^"]*"' | sed 's/bounds=//; s/"//g; s/\]\[/ /; s/[][]//g; s/,/ /g')

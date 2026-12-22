@@ -1,10 +1,13 @@
-# Bundled sounds
+# Adhan sounds
 
-Adhan recordings in `android/src/main/res/raw/`, both from Wikimedia Commons, unchanged:
+No recording is inside the APK or this repository (it is public, and these carry no licence to republish them). The app
+fetches the chosen one once from its public page on archive.org and checks its SHA-256 (`Adhans.kt`):
 
-| File | Source | Author | License |
-|---|---|---|---|
-| `adhan_azeez.mp3` | [File:The Adhan - Muslim Call to Prayer - Aaqib Azeez.mp3](https://commons.wikimedia.org/wiki/File:The_Adhan_-_Muslim_Call_to_Prayer_-_Aaqib_Azeez.mp3) | Atcovi (recording of Aaqib Azeez) | CC0 1.0 (public domain dedication) |
-| `adhan_mahfoudou.ogg` | [File:Islamic call to worship.oga](https://commons.wikimedia.org/wiki/File:Islamic_call_to_worship.oga) | Mahfoudou | [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) |
+| Used for | Recording | Page |
+|---|---|---|
+| The prayers (default) | Makkah, Maghrib 2-9-2013, Sheikh Khoja | https://archive.org/details/2913MakkahMaghribAdhanSheikhKhoja |
+| The prayers (choice) | Makkah, Dhuhr 3-9-2013, Sheikh Esam Ali Khan | https://archive.org/details/3913MakkahDuhurAdhanBySheikhEsamAliKhan |
+| Fajr | Makkah, Fajr 6-9-2013, Sheikh Ali Mullah | https://archive.org/details/MakkahFajrAdhan6913SheikhAliMullah |
 
-The CC BY-SA recording is credited in the app (Settings → notifications and sounds). Other sounds come from the phone's own tones.
+Names are as given by the uploaders. The user chose Makkah (2026-12-22). Other sounds are the phone's own tones.
+Removed in 0.43: two Wikimedia recordings; one was a private recording, the other was a talk about the adhan.

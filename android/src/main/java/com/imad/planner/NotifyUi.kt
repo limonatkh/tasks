@@ -23,6 +23,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 /**
@@ -34,11 +35,15 @@ import org.json.JSONObject
 fun NotificationsSheet(s: Settings, close: () -> Unit, set: (String, String) -> Unit, openPrayers: () -> Unit, test: () -> Unit) {
     val context = LocalContext.current
     var adhan by remember { mutableStateOf(Alarms.adhanKey(context)) }
+    var fajr by remember { mutableStateOf(Alarms.fajrKey(context)) }
     var reminder by remember { mutableStateOf(Alarms.reminderKey(context)) }
     var taskSound by remember { mutableStateOf(soundTitle(context)) }
     var playing by remember { mutableStateOf<String?>(null) }
     // Which sound the phone's tone picker is choosing: "task", "adhan" or "reminder".
     var picking by remember { mutableStateOf("task") }
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    // Fetches a chosen recording that is not on the phone yet.
+    fun fetch(key: String) { if (key.startsWith("net:")) scope.launch { Adhans.ensure(context.applicationContext, listOf(key)) } }
     DisposableEffect(Unit) { onDispose { Alarms.stopPreview() } }
     val tonePicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
         @Suppress("DEPRECATION")
@@ -46,6 +51,7 @@ fun NotificationsSheet(s: Settings, close: () -> Unit, set: (String, String) -> 
         if (res.resultCode != android.app.Activity.RESULT_OK || uri == null) return@rememberLauncherForActivityResult
         when (picking) {
             "adhan" -> { Alarms.setAdhan(context, uri.toString()); adhan = uri.toString() }
+            "fajr" -> { Alarms.setFajr(context, uri.toString()); fajr = uri.toString() }
             "reminder" -> { Alarms.setReminder(context, uri.toString()); reminder = uri.toString() }
             else -> { Alarms.setSound(context, uri); taskSound = soundTitle(context) }
         }
@@ -71,7 +77,23 @@ fun NotificationsSheet(s: Settings, close: () -> Unit, set: (String, String) -> 
             Muted("المختار: ${Alarms.soundName(context, chosen)}")
             androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
             if (playing == pickWhat) TextButton(onClick = { Alarms.stopPreview(); playing = null }) { Text("■ وقّف") }
-            else TextButton(onClick = { Alarms.play(context, chosen); playing = pickWhat }) { Text("▶ اسمع") }
+            else TextButton(onClick = {
+                scope.launch {
+                    if (!chosen.startsWith("net:") || Adhans.ensure(context.applicationContext, listOf(chosen))) { Alarms.play(context, chosen); playing = pickWhat }
+                }
+            }) { Text("▶ اسمع") }
+        }
+        if (chosen.startsWith("net:")) {
+            val p = Adhans.progress[chosen]
+            when {
+                p == -1 -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Muted("ما نزل الأذان. لحد ما ينزل بيرن صوت منبه الجوال.") }
+                    TextButton(onClick = { fetch(chosen) }) { Text("جرّب كمان مرة") }
+                }
+                p != null -> Muted("عم ينزل الأذان: $p٪ (مرة وحدة بس)")
+                Adhans.uri(context, chosen) != null -> Muted("نازل على الجوال ✓ بيشتغل بدون نت.")
+                else -> Muted("بينزل مرة وحدة من النت (حوالي ٣ ميجا)، وبعدها بيشتغل بدون نت.")
+            }
         }
     }
 
@@ -96,13 +118,16 @@ fun NotificationsSheet(s: Settings, close: () -> Unit, set: (String, String) -> 
                     val o = JSONObject(s.prayerAlarms.toMap())
                     Prayer.keys.filter { it != "sunrise" }.forEach { o.put(it, "10,1") }
                     set("prayerAlarms", o.toString())
+                    fetch(adhan); fetch(fajr)
                 }, Modifier.fillMaxWidth())
                 Secondary("لكل صلاة لحال (الأوقات والتذكير)", openPrayers, Modifier.fillMaxWidth())
                 if (anyBefore || anyAdhan) TextButton(onClick = {
                     set("prayerAlarms", JSONObject(Prayer.keys.associateWith { "0,0" }).toString())
                 }) { Text("إطفاء منبهات الصلاة كلها") }
                 Text("صوت الأذان", style = MaterialTheme.typography.labelLarge)
-                SoundChoice(Alarms.adhans, adhan, { Alarms.setAdhan(context, it); adhan = it }, "adhan", "صوت الأذان")
+                SoundChoice(Alarms.adhans, adhan, { Alarms.setAdhan(context, it); adhan = it; fetch(it) }, "adhan", "صوت الأذان")
+                Text("صوت أذان الفجر", style = MaterialTheme.typography.labelLarge)
+                SoundChoice(Alarms.fajrAdhans, fajr, { Alarms.setFajr(context, it); fajr = it; fetch(it) }, "fajr", "صوت أذان الفجر")
                 Muted("الأذان بيرن مرة لآخره، وزر «إيقاف» بالإشعار بيوقفه.")
                 Text("صوت التذكير قبل الصلاة", style = MaterialTheme.typography.labelLarge)
                 SoundChoice(Alarms.reminders, reminder, { Alarms.setReminder(context, it); reminder = it }, "reminder", "صوت التذكير قبل الصلاة")
@@ -141,7 +166,7 @@ fun NotificationsSheet(s: Settings, close: () -> Unit, set: (String, String) -> 
             Secondary("استثناء من توفير البطارية", {
                 context.startActivity(Intent(AndroidSettings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS))
             }, Modifier.fillMaxWidth())
-            Muted("الأذان ١: تسجيل عاقب عزيز (ملكية عامة). الأذان ٢: تسجيل Mahfoudou، رخصة CC BY-SA 4.0، من ويكيميديا كومنز.")
+            Muted("تسجيلات الأذان من الحرم المكي (٢٠١٣)، من موقع archive.org.")
         }
     }
 }

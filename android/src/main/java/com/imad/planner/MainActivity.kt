@@ -137,7 +137,12 @@ class MainActivity : ComponentActivity() {
         Alarms.channels(this)
         repo = Repository.get(this)
         // Start-up, then this and next month's prayer times from the internet when the table is about to run out.
-        lifecycleScope.launch { runCatching { repo.initialize() }; runCatching { repo.updatePrayersOnline() } }
+        lifecycleScope.launch { runCatching { repo.initialize() }; runCatching { repo.updatePrayersOnline() }
+            // The adhan recordings, once, when an adhan is switched on.
+            runCatching {
+                val s = Settings.from(Settings.KEYS.mapNotNull { k -> repo.store.meta(k)?.let { k to it } }.toMap())
+                if (Prayer.keys.any { it != "sunrise" && s.alarmAtAdhan(it) }) Adhans.ensure(this@MainActivity, listOf(Alarms.adhanKey(this@MainActivity), Alarms.fajrKey(this@MainActivity)))
+            } }
         // Sync with the computer while the app is on screen (does nothing until sync is set up in Settings).
         lifecycleScope.launch { repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { PhoneSync.loop(this@MainActivity, repo) } }
         // A notification's action runs once: not again when Android restores the screen or it is opened from recent apps.
@@ -429,7 +434,12 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
             route == "prayers" -> prayerOpen = true
             route == "settings" -> settingsOpen = true
             route.startsWith("settings:") -> { settingsSection = route.removePrefix("settings:"); settingsOpen = true }
-            route == "adhan" -> Alarms.adhanRing(context, 4998, "حان وقت صلاة الظهر", "تجربة الأذان")
+            route == "adhan" || route == "adhan:fajr" -> {
+                val fajr = route == "adhan:fajr"
+                val got = Adhans.ensure(context, listOf(if (fajr) Alarms.fajrKey(context) else Alarms.adhanKey(context)))
+                android.util.Log.i("Adhans", "$route fetched=$got")
+                Alarms.adhanRing(context, 4998, if (fajr) "حان وقت صلاة الفجر" else "حان وقت صلاة الظهر", "تجربة الأذان", fajr)
+            }
             route == "rule48" -> { repo.store.allRules().firstOrNull { it.weekdays == 0 && it.everyHours >= 48 }?.let { r -> ruleEditor = r } }
             route == "closeday" -> { repo.closeDay("close"); snackbar.showSnackbar("انسكّر يوم ${repo.lastClosed}") }
             route == "reopen" -> { val n = repo.reopenDay(); snackbar.showSnackbar("انفتح اليوم من جديد، رجعت $n مهام") }

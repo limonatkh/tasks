@@ -55,8 +55,8 @@ They hold the decisions, the state, the design tokens and the open questions. Th
 ## Prayer times and notifications (0.39 / 0.40, computer 1.4.0)
 
 - `PrayerOnline.kt` (shared): api.aladhan.com month calendar for Gaza, method 5, Shafi'i asr, tz Asia/Gaza. The first time it learns the average per-prayer difference from the user's saved sheet (`prayerCalib`, over 30 min ignored). `Repository.updatePrayersOnline()` runs at start-up when the table covers < 10 days (at most every 6 h, `prayersTried` is device-only), or now from the prayer screen; switch `prayersAuto`. Sheet days are never replaced.
-- `NotifyUi.kt`: Settings → الإشعارات والأصوات. `notifyAll` silences everything, `planNotes` the planning prompts. Adhan (kind `adhan`) has its own channel and sound, plays once, 5 min limit; the reminder before prayer has its own channel. Sounds are device prefs (`alarms` prefs: `adhanSound`, `prayerSound`). Bundled adhans in `res/raw`, credits in `docs/SOUNDS.md`.
-- Emulator route `--es open adhan` rings a test adhan.
+- `NotifyUi.kt`: Settings → الإشعارات والأصوات. `notifyAll` silences everything, `planNotes` the planning prompts. Adhan (kind `adhan`) has its own channel and sound, plays once, 5 min limit; the reminder before prayer has its own channel. Sounds are device prefs (`alarms` prefs: `adhanSound`, `adhanFajr`, `prayerSound`). 0.43: Makkah adhans (`Adhans.kt`), fetched once from archive.org, checked by SHA-256 and saved in the phone's Alarms folder; fajr has its own; the alarm tone rings until they arrive. The 0.40 recordings were removed (one was a lesson, not an adhan). Never add a sound without the user hearing it first. See `docs/SOUNDS.md`.
+- Emulator routes `--es open adhan` and `adhan:fajr` fetch and ring a test adhan.
 
 ## Desktop Board link (computer 1.5.0, board 0.3.0)
 
