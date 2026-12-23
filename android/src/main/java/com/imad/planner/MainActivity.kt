@@ -588,7 +588,7 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
     }
 
     if (progressOpen) ProgressSheet(summary) { progressOpen = false }
-    if (levelUp) LevelUpDialog(summary) { levelUp = false; act { repo.setSetting("levelSeen", summary.total.level.toString()) } }
+    if (levelUp && checkIn == null) LevelUpDialog(summary) { levelUp = false; act { repo.setSetting("levelSeen", summary.total.level.toString()) } }
 
     editor?.let { t ->
         val fresh = tasks.firstOrNull { it.id == t.id } ?: t
@@ -731,7 +731,7 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
             checkIn = null
             act {
                 val n = repo.finishMany(ids)
-                if (n > 0 && snackbar.showSnackbar("انحفظت: خلّصت ${DayTalk.tasks(n)} ✓", actionLabel = "تراجع", withDismissAction = true) == SnackbarResult.ActionPerformed) repo.undo()
+                if (n > 0 && snackbar.showSnackbar("انحفظت: خلّصت ${DayTalk.tasks(n)} ✓", actionLabel = "تراجع", withDismissAction = true, duration = androidx.compose.material3.SnackbarDuration.Long) == SnackbarResult.ActionPerformed) repo.undo()
             }
         }
     }
