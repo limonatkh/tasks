@@ -76,14 +76,20 @@ class Repository(val store: Store, val platform: Platform) {
             if (store.meta("prayersAuto") == "0") return 0
             val until = sheet.lastOrNull()?.date
             if (until != null && until >= today.plusDays(10)) return 0
-            if (now - (store.meta("prayersTried")?.toLongOrNull() ?: 0L) < 6 * 3_600_000L) return 0
+            if (now - (store.meta("prayersTried")?.toLongOrNull() ?: 0L) < PRAYERS_EVERY) return 0
         }
         locked { store.put(Meta("prayersTried", now.toString())) }
         var cal = PrayerOnline.decodeCal(store.meta("prayerCalib"))
         val months = linkedSetOf(java.time.YearMonth.from(today), java.time.YearMonth.from(today).plusMonths(1))
         // First time: also the months of the last sheet days, to learn how the local sheet differs from the service.
         if (cal == null) sheet.takeLast(15).forEach { months += java.time.YearMonth.from(it.date) }
-        val online = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { months.flatMap { PrayerOnline.fetch(it) } }
+        val online = try {
+            kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { months.flatMap { PrayerOnline.fetch(it) } }
+        } catch (e: Exception) {
+            // No internet: again in half an hour, not in six.
+            locked { store.put(Meta("prayersTried", (now - PRAYERS_EVERY + PRAYERS_RETRY).toString())) }
+            throw e
+        }
         if (cal == null) cal = PrayerOnline.calibrate(online, sheet)
         val known = sheet.map { it.date }.toSet()
         val fresh = PrayerOnline.apply(online.filter { !it.date.isBefore(today) && it.date !in known }, cal)
@@ -1354,9 +1360,33 @@ class Repository(val store: Store, val platform: Platform) {
     }
 
     suspend fun finish(id: String) = locked {
-        val now = System.currentTimeMillis()
         val t = store.task(id) ?: return@locked
         snapshotLocked("إنهاء «${t.baseTitle}»")
+        finishLocked(t)
+        replanLocked()
+    }
+
+    /**
+     * Marks several tasks as done together (evening check-in, widget, notification): one undo for all of them.
+     * Ones no longer open are left alone, so a tap on an old notification counts nothing twice. A task with a
+     * number for its day counts what was left of it. Returns how many were marked.
+     */
+    suspend fun finishMany(ids: List<String>): Int = locked {
+        val open = ids.distinct().mapNotNull { store.task(it) }.filter { it.open }
+        if (open.isEmpty()) return@locked 0
+        snapshotLocked(if (open.size == 1) "إنهاء «${open[0].baseTitle}»" else "إنهاء ${DayTalk.tasks(open.size)}")
+        for (t in open) {
+            val key = Targets.dayKey(LocalDate.parse(t.day)); val series = seriesOf(t)
+            val all = Targets.parse(store.meta("targets"))
+            all[key]?.get(series)?.takeIf { it.goal > it.done }?.let { store.put(Meta("targets", Targets.encode(Targets.put(all, key, series, it.copy(done = it.goal))))) }
+            finishLocked(t)
+        }
+        replanLocked()
+        open.size
+    }
+
+    private suspend fun finishLocked(t: Task) {
+        val now = System.currentTimeMillis()
         if (t.isPlan) {
             val plans = plansLocked()
             val mem = memLastOf(plans)
@@ -1371,7 +1401,6 @@ class Repository(val store: Store, val platform: Platform) {
         }
         t.ruleId?.let { rid -> store.rule(rid)?.let { store.put(it.copy(lastDoneDay = maxOf(t.day, it.lastDoneDay ?: ""))) } }
         log(t, "finish", delay = if (t.planned > 0) ((now - t.planned - t.minutes * 60_000L) / 60_000).toInt() else 0)
-        replanLocked()
     }
 
     /** One page of the review was heard (called by the player). */
@@ -1919,6 +1948,8 @@ class Repository(val store: Store, val platform: Platform) {
     }
 
     companion object {
+        const val PRAYERS_EVERY = 6 * 3_600_000L
+        const val PRAYERS_RETRY = 30 * 60_000L
         const val POMO_MS = 25 * 60_000L
         /** The one Repository of the running app; each platform fills it once (Android: Repository.get(context)). */
         @Volatile var instance: Repository? = null

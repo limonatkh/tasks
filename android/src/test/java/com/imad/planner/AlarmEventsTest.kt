@@ -25,6 +25,32 @@ class AlarmEventsTest {
         assertEquals(3, e.size)
     }
 
+    @Test fun eveningAsksOnlyWhenSomethingIsOpen() {
+        val s = Settings(dayMode = "hours", prayerAlarms = emptyMap())
+        fun evening(list: List<Task>, s: Settings) = Alarms.dayEvents(list, now, s).filter { it.open == Alarms.CHECK_IN }
+        val open = task("A", 0, 30)
+        val e = evening(listOf(open, open.copy(id = "B", state = "done")), s).single()
+        assertEquals(Clock.epoch(Clock.today(), s.dayEnd - 60), e.at)
+        assertTrue(e.text.startsWith("مهمة وحدة"))
+        assertTrue(evening(listOf(open.copy(state = "done")), s).isEmpty())
+        assertTrue(evening(listOf(open), s.copy(eveningNote = false)).isEmpty())
+    }
+
+    @Test fun periodNoteAsksAboutItsOwnTasks() {
+        val list = listOf(task("A", 0, 30).copy(period = "dhuhr"), task("B", 0, 30).copy(period = "dhuhr"), task("C", 0, 30).copy(period = "asr"),
+            task("D", 0, 30).copy(period = "dhuhr", state = "done"))
+        val e = Alarms.dayEvents(list, now, Settings()).single { it.kind == "period" && it.period == "dhuhr" }
+        assertEquals("checkin:A,B", e.open)
+    }
+
+    @Test fun weeklyBackupIsDueOnceAWeekAndKeepsFour() {
+        val d = java.time.LocalDate.of(2026, 12, 23)
+        assertTrue(AutoBackup.due(null, d)); assertTrue(AutoBackup.due(d.minusDays(7), d)); assertTrue(AutoBackup.due(d.plusDays(3), d))
+        assertTrue(!AutoBackup.due(d.minusDays(6), d)); assertTrue(!AutoBackup.due(d, d))
+        assertEquals(listOf("a"), AutoBackup.tooOld(listOf("a", "b", "c", "d", "e")))
+        assertEquals(emptyList<String>(), AutoBackup.tooOld(listOf("a", "b")))
+    }
+
     @Test fun runningTaskRingsAtItsEnd() {
         val r = task("R", now - 5 * min, 30, started = now - 5 * min)
         val e = Alarms.events(listOf(r), now)

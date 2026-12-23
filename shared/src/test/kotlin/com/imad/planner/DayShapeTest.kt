@@ -149,8 +149,12 @@ class DayShapeTest {
         assertEquals(21, PlanMath.project(p, 2, 0, today).pointer)
     }
 
-    @Test fun weekStartsSaturday() {
-        assertEquals(LocalDate.of(2026, 10, 17), PlanMath.startOfWeek(LocalDate.of(2026, 10, 17)))
-        assertEquals(LocalDate.of(2026, 10, 17), PlanMath.startOfWeek(LocalDate.of(2026, 10, 23)))
+    @Test fun weekStartsFridayLikeTheGoals() {
+        for (i in 0L until 7) {
+            val d = LocalDate.of(2026, 10, 16).plusDays(i)
+            assertEquals(LocalDate.of(2026, 10, 16), PlanMath.startOfWeek(d))
+            assertEquals(Targets.weekStart(d), PlanMath.startOfWeek(d))
+        }
+        assertEquals(LocalDate.of(2026, 10, 23), PlanMath.startOfWeek(LocalDate.of(2026, 10, 23)))
     }
 }

@@ -72,7 +72,7 @@ compose.desktop {
             // Arabic day and month names (without this module the installed app shows English dates).
             modules("jdk.localedata")
             packageName = "SmartLifePlanner"
-            packageVersion = "1.5.1"
+            packageVersion = "1.5.2"
             description = "رحلة اليوم"
             vendor = "Smart Life Planner"
             windows {

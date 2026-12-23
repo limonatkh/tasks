@@ -76,7 +76,7 @@ class PlanMathTest {
     }
 
     @Test fun weekEndsFriday() {
-        assertEquals(LocalDate.of(2026, 10, 16), PlanMath.endOfWeek(today)) // Thursday -> Friday
-        assertEquals(LocalDate.of(2026, 10, 23), PlanMath.endOfWeek(LocalDate.of(2026, 10, 17))) // Saturday
+        assertEquals(LocalDate.of(2026, 10, 15), PlanMath.endOfWeek(LocalDate.of(2026, 10, 15))) // Thursday, the last day
+        assertEquals(LocalDate.of(2026, 10, 22), PlanMath.endOfWeek(LocalDate.of(2026, 10, 16))) // Friday, the first
     }
 }

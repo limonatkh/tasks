@@ -234,9 +234,10 @@ object PlanMath {
         return baseline + (reference - baseline) * passed / total
     }
 
-    fun endOfWeek(day: LocalDate): LocalDate = day.plusDays(6L - ((day.dayOfWeek.value + 1) % 7)) // week ends Friday
+    /** The week everywhere is Friday to Thursday, the same as the goals' weeks ([Targets]). */
+    fun startOfWeek(day: LocalDate): LocalDate = Targets.weekStart(day)
 
-    fun startOfWeek(day: LocalDate): LocalDate = endOfWeek(day).minusDays(6) // Saturday
+    fun endOfWeek(day: LocalDate): LocalDate = startOfWeek(day).plusDays(6)
 
     // ---------- daily amounts, used for the schedule ----------
 

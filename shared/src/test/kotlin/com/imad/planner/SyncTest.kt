@@ -31,7 +31,7 @@ class SyncTest {
     }
 
     /** No phone parts: only what planning a day needs. */
-    private object NoPlatform : Platform {
+    internal object NoPlatform : Platform {
         override val filesDir: java.io.File = java.nio.file.Files.createTempDirectory("sync-test").toFile()
         override fun asset(name: String) = ""
         override suspend fun <T> transaction(block: suspend () -> T): T = block()

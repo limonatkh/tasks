@@ -252,6 +252,8 @@ data class Settings(
     val morningNote: Boolean = true,
     /** Notification when a period ends with tasks left. */
     val periodNote: Boolean = true,
+    /** An hour before sleep, with tasks still open: «شو خلّصت اليوم؟», to tick them in one go. */
+    val eveningNote: Boolean = true,
     /** series -> ward of the Quran app it opens. */
     val quranLinks: Map<String, QuranLink> = emptyMap(),
     /** Goals whose week target repeats by itself every week. */
@@ -326,7 +328,7 @@ data class Settings(
         val KEYS = listOf("dayStart", "dayEnd", "gap", "extend", "insistent", "alarms", "morning", "workEnd", "sportEnd", "maxSports", "maxHeavy", "sportGap",
             "jobOn", "jobStart", "jobEnd", "jobDays", "timerStyle", "groups", "closeDefault", "colors", "routine", "icons", "nameStyle", "swipeAction",
             "dayMode", "prayers", "prayerBefore", "prayerAfter", "prayerOffsets", "groupPeriods", "places", "fajrNap",
-            "prayerAlarms", "notifyAll", "planNotes", "morningNote", "periodNote", "quranLinks", "weeklyRoutine", "viewStyle", "viewPages", "sportByWeek", "pausedGoals", "recordStyle", "ytLinks", "manualMonths", "yearParts")
+            "prayerAlarms", "notifyAll", "planNotes", "morningNote", "periodNote", "eveningNote", "quranLinks", "weeklyRoutine", "viewStyle", "viewPages", "sportByWeek", "pausedGoals", "recordStyle", "ytLinks", "manualMonths", "yearParts")
         fun from(m: Map<String, String>): Settings {
             fun i(k: String, d: Int) = m[k]?.toIntOrNull() ?: d
             return Settings(
@@ -349,7 +351,7 @@ data class Settings(
                 fajrNap = i("fajrNap", 0),
                 prayerAlarms = jsonMap(m["prayerAlarms"]) { it },
                 notifyAll = m["notifyAll"] != "0", planNotes = m["planNotes"] != "0",
-                morningNote = m["morningNote"] != "0", periodNote = m["periodNote"] != "0",
+                morningNote = m["morningNote"] != "0", periodNote = m["periodNote"] != "0", eveningNote = m["eveningNote"] != "0",
                 quranLinks = parseLinks(m["quranLinks"]),
                 weeklyRoutine = runCatching { org.json.JSONArray(m["weeklyRoutine"] ?: "[]").let { a -> (0 until a.length()).map { a.getString(it) }.toSet() } }.getOrDefault(emptySet()),
                 viewStyle = m["viewStyle"] ?: "charts", viewPages = jsonMap(m["viewPages"]) { it },

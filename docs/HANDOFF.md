@@ -177,7 +177,7 @@ The user's answers to "Windows? / Google sign-in? / laptop only plans or does ev
     - skipped: 0.
   - Levels: `need(n, step=50) = step·(n−1)·n`, so level 2 = 100 points, level 3 = 300. Domain levels use `step=25`.
   - Level names: 1 شمعة, 3 قنديل, 5 فانوس, 8 سراج, 12 منارة, 17 نجم الصبح.
-  - Kept week (`committed`): at least 5 tasks in the week and ≥70% done. Only finished weeks count; the week starts on Saturday (`PlanMath.startOfWeek`).
+  - Kept week (`committed`): at least 5 tasks in the week and ≥70% done. Only finished weeks count; the week starts on Friday, like the goals' weeks (`PlanMath.startOfWeek`; Saturday before 0.44).
   - Achievements (`Badge`): task counts (1, 10, 50, 100, 250, 500, 1000), domain hours (5, 10, 25, 50, 100, 250, 500), kept weeks (1, 4, 12, 26), goal quarters, personal records from `GoalLog`.
   - `earned()` lists newest first; `next()` sorts by `near` (how close).
 - **Other logic files:** `PlanMath.kt`, `Prayer.kt`, `Targets.kt`, `Extras.kt` (`Estimates.suggest`), `QuranLink.kt`, `QuranAudio.kt`, `Alarms.kt`, `Projection.kt`, `PlansJson.kt`.

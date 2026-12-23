@@ -116,6 +116,8 @@ import java.time.YearMonth
 
 class MainActivity : ComponentActivity() {
     private lateinit var repo: Repository
+    /** The start-up work is over (a later return to the app may try the prayer times again). */
+    private var started = false
     /** Page or action asked by a notification: "month" | "week" | "day" | "startQuran:<task>". */
     private val route = mutableStateOf<String?>(null)
 
@@ -138,11 +140,15 @@ class MainActivity : ComponentActivity() {
         repo = Repository.get(this)
         // Start-up, then this and next month's prayer times from the internet when the table is about to run out.
         lifecycleScope.launch { runCatching { repo.initialize() }; runCatching { repo.updatePrayersOnline() }
-            // The adhan recordings, once, when an adhan is switched on.
+            // The adhan recordings, once, when an adhan is switched on; without internet now, AdhanJob gets them later.
             runCatching {
                 val s = Settings.from(Settings.KEYS.mapNotNull { k -> repo.store.meta(k)?.let { k to it } }.toMap())
-                if (Prayer.keys.any { it != "sunrise" && s.alarmAtAdhan(it) }) Adhans.ensure(this@MainActivity, listOf(Alarms.adhanKey(this@MainActivity), Alarms.fajrKey(this@MainActivity)))
-            } }
+                val on = Prayer.keys.any { it != "sunrise" && s.alarmAtAdhan(it) }
+                if (on) runCatching { Adhans.ensure(this@MainActivity, listOf(Alarms.adhanKey(this@MainActivity), Alarms.fajrKey(this@MainActivity))) }
+                AdhanJob.plan(applicationContext, on)
+            }
+            runCatching { AutoBackup.ifDue(applicationContext, repo) }
+            started = true }
         // Sync with the computer while the app is on screen (does nothing until sync is set up in Settings).
         lifecycleScope.launch { repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) { PhoneSync.loop(this@MainActivity, repo) } }
         // A notification's action runs once: not again when Android restores the screen or it is opened from recent apps.
@@ -178,6 +184,7 @@ class MainActivity : ComponentActivity() {
             runCatching { repo.refreshDay() }
             runCatching { repo.pomoCheck() }
             runCatching { repo.syncQuran() }
+            if (started) runCatching { repo.updatePrayersOnline() }
         }
     }
 }
@@ -233,6 +240,8 @@ class Nav(
     val monthPlan: () -> Unit = {},
     val weekPlan: () -> Unit = {},
     val dayPlan: (LocalDate) -> Unit = {},
+    /** «شو خلّصت اليوم؟» about these tasks (empty = all of today's). */
+    val checkIn: (Set<String>) -> Unit = {},
     val quran: (Task) -> Unit = {},
     val syncQuran: () -> Unit = {},
     val sports: () -> Unit = {},
@@ -417,6 +426,8 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
         }
     }
 
+    var checkIn by remember { mutableStateOf<Set<String>?>(null) }
+    var widgetTest by remember { mutableStateOf(false) }
     // Pages and actions asked by notifications.
     LaunchedEffect(route) {
         when {
@@ -430,6 +441,7 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
             // Used when checking the app on the emulator.
             route == "menu" -> menuFor = repo.store.tasksOn(Clock.today().toString()).firstOrNull { it.open && it.ruleId != null }
             route == "postpone" -> postponeFor = repo.store.tasksOn(Clock.today().toString()).firstOrNull { it.open && it.ruleId != null }
+            route == "widget" -> widgetTest = true
             route == "askclose" -> closeDay = true
             route == "prayers" -> prayerOpen = true
             route == "settings" -> settingsOpen = true
@@ -451,6 +463,7 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
                 snackbar.showSnackbar(if (a == null) "ما وصل رد" else "رد إنستغرام ${a.code}: " + (if (a.code == 200 && Ig.parsePosts("instagram", a.body) != null) "البوستات وصلت ✓" else a.body.take(80)),
                     duration = androidx.compose.material3.SnackbarDuration.Indefinite)
             }
+            route == Alarms.CHECK_IN || route.startsWith("${Alarms.CHECK_IN}:") -> checkIn = route.removePrefix(Alarms.CHECK_IN).removePrefix(":").split(',').filter { it.isNotBlank() }.toSet()
             route == "day" -> {
                 val d = if (Clock.minuteOfDay(System.currentTimeMillis()) < snap.settings.dayStart) Clock.today() else Clock.today().plusDays(1)
                 runCatching { repo.prepareDay(d) }; dayPlan = d
@@ -493,6 +506,7 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
         monthPlan = { monthPlan = true },
         weekPlan = { weekPlan = true },
         dayPlan = { d -> act { repo.prepareDay(d) }; dayPlan = d },
+        checkIn = { ids -> checkIn = ids },
         quran = { quranFor = it },
         sports = { sportsOpen = true },
         continueLater = { contFor = it },
@@ -707,6 +721,20 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
             addSeries = { series -> act { repo.addToDay(d, series) } },
             newTask = { creating = emptyTask(d) })
     }
+    // The home-screen widget drawn here, with its real buttons (emulator checks only: no launcher there).
+    if (widgetTest) Sheet("", { widgetTest = false }) {
+        val views = PlannerWidget.views(context, todayTasks(snap), snap.settings)
+        androidx.compose.ui.viewinterop.AndroidView({ android.widget.FrameLayout(it) }, Modifier.fillMaxWidth()) { it.removeAllViews(); it.addView(views.apply(it.context.applicationContext, it)) }
+    }
+    checkIn?.let { only ->
+        CheckInSheet(snap, only, close = { checkIn = null }) { ids ->
+            checkIn = null
+            act {
+                val n = repo.finishMany(ids)
+                if (n > 0 && snackbar.showSnackbar("انحفظت: خلّصت ${DayTalk.tasks(n)} ✓", actionLabel = "تراجع", withDismissAction = true) == SnackbarResult.ActionPerformed) repo.undo()
+            }
+        }
+    }
     keepRestFor?.let { t -> KeepRestDialog(t, close = { keepRestFor = null }) { m -> act { repo.stopKeepRest(t.id, m); keepRestFor = null } } }
     if (groupsOpen) GroupsSheet(snap, close = { groupsOpen = false }, save = { list -> act { repo.saveGroups(list) } },
         setPeriod = { g, p -> act { repo.setGroupPeriod(g, p) } })
@@ -794,13 +822,14 @@ fun TodayTab(s: Snapshot, repo: Repository, nav: Nav, add: (String) -> Unit, ask
 }
 
 @Composable
-fun NightPanel(s: Snapshot, todays: List<Task>, beforeWake: Boolean, closeDay: (String) -> Unit, goTomorrow: () -> Unit, reopen: () -> Unit = {}) {
+fun NightPanel(s: Snapshot, todays: List<Task>, beforeWake: Boolean, closeDay: (String) -> Unit, goTomorrow: () -> Unit, checkIn: () -> Unit = {}, reopen: () -> Unit = {}) {
     val left = todays.count { it.open }
     if (beforeWake) Panel {
         NourNote(NourMood.Sleep, "وقت النوم", "يومك بيبدأ الساعة ${fmt12(s.settings.dayStart)}")
     } else Panel {
         NourNote(NourMood.Sleep, "انتهى اليوم", "${todays.count { it.done }} منجزة من ${todays.size}")
         if (left > 0 && !s.closedToday) {
+            Secondary("علّم اللي خلّصته", checkIn, Modifier.fillMaxWidth())
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Action("ترحيل لبكرا", { closeDay("carry") }, Modifier.weight(1f))
                 Secondary("إغلاق اليوم", { closeDay("close") }, Modifier.weight(1f))
@@ -853,7 +882,7 @@ fun PeriodToday(s: Snapshot, repo: Repository, nav: Nav, add: (String) -> Unit, 
         item {
             when {
                 active != null -> CurrentPanel(active, todays, s, repo, nav)
-                beforeWake || afterSleep -> NightPanel(s, todays, beforeWake, closeDay, goTomorrow) { nav.act { repo.reopenDay() } }
+                beforeWake || afterSleep -> NightPanel(s, todays, beforeWake, closeDay, goTomorrow, { nav.checkIn(emptySet()) }) { nav.act { repo.reopenDay() } }
                 else -> NextPanel(s, nav, todays, periods, nowKey, start) { picked = nowKey; scope.launch { listState.animateScrollToItem(2) } }
             }
         }
@@ -963,8 +992,15 @@ fun NextPanel(s: Snapshot, nav: Nav, todays: List<Task>, periods: List<Period>, 
         } else {
             val after = periods.getOrNull(periods.indexOfFirst { it.key == nowKey } + 1)
             val n = after?.let { a -> todays.count { it.open && it.period == a.key } } ?: 0
-            NourNote(NourMood.Happy, "خلصت مهام ${period?.name ?: "هاي الفترة"} ✓",
-                after?.let { "الجاية: ${it.name} الساعة ${fmt12(it.start)}" + if (n > 0) " · $n مهام" else "" }, 96.dp)
+            val say = DayTalk.period(period?.name ?: "", todays.filter { it.period == nowKey })
+            NourNote(if (say.finished) NourMood.Happy else NourMood.Awake, say.title,
+                after?.let { "الجاية: ${it.name} الساعة ${fmt12(it.start)}" + if (n > 0) " · ${DayTalk.tasks(n)}" else "" }, 96.dp)
+        }
+        // Tasks of earlier periods still open: maybe done and not ticked. Asked, never counted by itself.
+        val waiting = DayTalk.waiting(todays, periods, nowKey)
+        if (waiting.isNotEmpty()) {
+            Muted("من قبل: ${DayTalk.tasks(waiting.size)} مش متعلّمة.")
+            Secondary("علّم اللي خلّصته", { nav.checkIn(waiting.map { it.id }.toSet()) }, Modifier.fillMaxWidth())
         }
         if (idle != null && next != null && idle >= 1) Muted("صارلك ${durLabel(idle.coerceAtLeast(1))} من آخر مهمة خلّصتها")
     }
@@ -1022,7 +1058,7 @@ fun HoursToday(s: Snapshot, repo: Repository, nav: Nav, add: () -> Unit, askClos
         item {
             when {
                 current != null -> CurrentPanel(current, todays, s, repo, nav)
-                beforeWake || afterSleep -> NightPanel(s, todays, beforeWake, closeDay, goTomorrow) { nav.act { repo.reopenDay() } }
+                beforeWake || afterSleep -> NightPanel(s, todays, beforeWake, closeDay, goTomorrow, { nav.checkIn(emptySet()) }) { nav.act { repo.reopenDay() } }
                 else -> Panel {
                     Text("لا توجد مهمة الآن", style = MaterialTheme.typography.titleLarge)
                     Muted(if (todays.isEmpty()) "أضف مهمة والتطبيق يرتّب وقتها." else "خلصت مهام اليوم.")
@@ -1387,6 +1423,7 @@ fun ReportsTab(s: Snapshot, nav: Nav, backup: () -> Unit, restore: () -> Unit, r
                 Text("البيانات", style = MaterialTheme.typography.titleMedium)
                 Action("تصدير نسخة احتياطية", backup, Modifier.fillMaxWidth())
                 Secondary("استعادة من ملف JSON", restore, Modifier.fillMaxWidth())
+                if (AutoBackup.supported) Muted(AutoBackup.lastDay(context)?.let { "نسخة تلقائية كل أسبوع بمجلد التنزيلات (SmartLifePlanner). آخر وحدة: ${dayLabel(it)}." } ?: "نسخة تلقائية كل أسبوع بمجلد التنزيلات (SmartLifePlanner).")
                 Muted("المهام والأهداف محفوظة على هذا الجهاز. الاستعادة تقبل نسخ كل الإصدارات.")
             }
         }

@@ -43,7 +43,7 @@ fun NotificationsSheet(s: Settings, close: () -> Unit, set: (String, String) -> 
     var picking by remember { mutableStateOf("task") }
     val scope = androidx.compose.runtime.rememberCoroutineScope()
     // Fetches a chosen recording that is not on the phone yet.
-    fun fetch(key: String) { if (key.startsWith("net:")) scope.launch { Adhans.ensure(context.applicationContext, listOf(key)) } }
+    fun fetch(key: String) { if (key.startsWith("net:")) scope.launch { if (!Adhans.ensure(context.applicationContext, listOf(key))) AdhanJob.plan(context.applicationContext, true) } }
     DisposableEffect(Unit) { onDispose { Alarms.stopPreview() } }
     val tonePicker = androidx.activity.compose.rememberLauncherForActivityResult(androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()) { res ->
         @Suppress("DEPRECATION")
@@ -87,7 +87,7 @@ fun NotificationsSheet(s: Settings, close: () -> Unit, set: (String, String) -> 
             val p = Adhans.progress[chosen]
             when {
                 p == -1 -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Muted("ما نزل الأذان. لحد ما ينزل بيرن صوت منبه الجوال.") }
+                    androidx.compose.foundation.layout.Box(Modifier.weight(1f)) { Muted("ما نزل الأذان. بنجرّب لحالنا لما يرجع النت، ولحد ما ينزل بيرن صوت منبه الجوال.") }
                     TextButton(onClick = { fetch(chosen) }) { Text("جرّب كمان مرة") }
                 }
                 p != null -> Muted("عم ينزل الأذان: $p٪ (مرة وحدة بس)")
@@ -148,6 +148,8 @@ fun NotificationsSheet(s: Settings, close: () -> Unit, set: (String, String) -> 
                 Text("ملخصات وتذكيرات", style = MaterialTheme.typography.titleMedium)
                 SwitchRow("إشعار الصبح بخطة اليوم", s.morningNote) { set("morningNote", if (it) "1" else "0") }
                 SwitchRow("تذكير آخر كل فترة فيها مهام باقية", s.periodNote) { set("periodNote", if (it) "1" else "0") }
+                SwitchRow("سؤال المسا «شو خلّصت اليوم؟»", s.eveningNote) { set("eveningNote", if (it) "1" else "0") }
+                Muted("قبل نومك بساعة، بس إذا ضل مهام مش متعلّمة.")
                 SwitchRow("تذكير التخطيط (الشهر، الأسبوع، بكرا)", s.planNotes) { set("planNotes", if (it) "1" else "0") }
                 if (!s.prayerMode) Muted("إشعار الصبح وتذكير الفترات بيشتغلوا بطريقة «اليوم حسب الصلاة».")
             }

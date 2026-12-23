@@ -158,7 +158,7 @@ private fun TimeRow(label: String, minute: Int, set: (Int) -> Unit) {
     }
 }
 
-object DesktopVersion { const val name = "1.5.1" }
+object DesktopVersion { const val name = "1.5.2" }
 
 // ---------------------------------------------------------------- Add / edit a task
 
@@ -300,8 +300,8 @@ fun GoalEditor(g: Goal?, d: Desk, act: (suspend () -> Unit) -> Unit, close: () -
 
 // ---------------------------------------------------------------- Routine (repeating tasks)
 
-/** Days in the order the week reads here (Saturday first), with their bit in Rule.weekdays (bit 0 = Monday). */
-private val weekBits = listOf("سبت" to 5, "أحد" to 6, "اثنين" to 0, "ثلاثاء" to 1, "أربعاء" to 2, "خميس" to 3, "جمعة" to 4)
+/** Days in the order the week reads here (Friday first), with their bit in Rule.weekdays (bit 0 = Monday). */
+private val weekBits = listOf("جمعة" to 4, "سبت" to 5, "أحد" to 6, "اثنين" to 0, "ثلاثاء" to 1, "أربعاء" to 2, "خميس" to 3)
 
 fun repeatLabel(r: Rule): String = when {
     r.weekdays == 0 && r.everyHours == 24 -> "كل يوم"

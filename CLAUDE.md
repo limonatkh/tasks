@@ -58,6 +58,14 @@ They hold the decisions, the state, the design tokens and the open questions. Th
 - `NotifyUi.kt`: Settings → الإشعارات والأصوات. `notifyAll` silences everything, `planNotes` the planning prompts. Adhan (kind `adhan`) has its own channel and sound, plays once, 5 min limit; the reminder before prayer has its own channel. Sounds are device prefs (`alarms` prefs: `adhanSound`, `adhanFajr`, `prayerSound`). 0.43: Makkah adhans (`Adhans.kt`), fetched once from archive.org, checked by SHA-256 and saved in the phone's Alarms folder; fajr has its own; the alarm tone rings until they arrive. The 0.40 recordings were removed (one was a lesson, not an adhan). Never add a sound without the user hearing it first. See `docs/SOUNDS.md`.
 - Emulator routes `--es open adhan` and `adhan:fajr` fetch and ring a test adhan.
 
+## Check-in, widget, backup (0.44, computer 1.5.2)
+
+- «شو خلّصت اليوم؟» (`CheckIn.kt`, route `checkin` or `checkin:<ids>`): notification an hour before sleep when tasks are open (`eveningNote`), the period-end note (one task left = done at once, more = the list), Today and the night panel. `Repository.finishMany` marks only open tasks, with one undo.
+- Widget rows have «✓ خلصت» (`ActionReceiver.DONE`, a second tap within 1.5 s is ignored).
+- `DayTalk.kt`: what «نور» and the widget say comes from recorded tasks only.
+- The week is Friday to Thursday everywhere (`Targets.weekStart`).
+- `AutoBackup.kt`: weekly file in Downloads/SmartLifePlanner, keeps 4. `AdhanJob.kt`: fetches a missing adhan when internet is back. Prayer times retry after 30 min when the fetch failed.
+
 ## Desktop Board link (computer 1.5.0, board 0.3.0)
 
 - The Desktop Board (separate project C:\projects\DesktopBoard, no git) talks to the computer app through `%USERPROFILE%\.desktop-board\planner-link`, no cloud.

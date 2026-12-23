@@ -305,7 +305,7 @@ fun monthLabel(ym: YearMonth): String = ym.atDay(1).format(DateTimeFormatter.ofP
 
 val weekdayNames = listOf("الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت", "الأحد")
 
-/** Short names, Saturday first. */
+/** Short names. */
 fun shortDay(d: LocalDate): String = when (d.dayOfWeek.value) {
     6 -> "سبت"; 7 -> "أحد"; 1 -> "إثن"; 2 -> "ثلا"; 3 -> "أرب"; 4 -> "خمي"; else -> "جمع"
 }

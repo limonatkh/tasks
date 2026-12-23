@@ -268,8 +268,12 @@ object Alarms {
     /** Prayer alarms, the wake-up summary and the period-end reminders of today (and tomorrow's fajr). */
     fun dayEvents(tasks: List<Task>, now: Long, s: Settings): List<Event> {
         val out = mutableListOf<Event>()
-        if (!s.prayerMode && s.prayerAlarms.isEmpty()) return out
         val today = Clock.today()
+        // An hour before sleep: what was done today and not ticked yet, to tick in one go.
+        val left = tasks.count { it.open }
+        if (s.eveningNote && left > 0) out += Event(Clock.epoch(today, s.dayEnd - 60), "شو خلّصت اليوم؟",
+            "${DayTalk.tasks(left)} لسا مش متعلّمة. اكبس وعلّم اللي خلّصته.", null, false, kind = "note", open = CHECK_IN)
+        if (!s.prayerMode && s.prayerAlarms.isEmpty()) return out
         for (d in listOf(today, today.plusDays(1))) {
             val p = s.prayersOn(d)
             for (k in Prayer.keys) {
@@ -293,10 +297,10 @@ object Alarms {
             if (counts.isNotEmpty()) out += Event(Clock.epoch(today, s.dayStart), "صباح الخير، هاي خطة اليوم", counts.joinToString(" · "), null, false, kind = "note")
         }
         if (s.periodNote) for (pr in periods) {
-            val left = tasks.filter { it.open && !it.running && it.period == pr.key }
-            if (left.isEmpty() || pr.end >= s.dayEnd) continue
-            out += Event(Clock.epoch(today, pr.end - 5), "خلصت فترة ${pr.name} وباقي ${left.size}", left.take(3).joinToString("، ") { it.baseTitle },
-                null, false, kind = "period", period = pr.key)
+            val undone = tasks.filter { it.open && !it.running && it.period == pr.key }
+            if (undone.isEmpty() || pr.end >= s.dayEnd) continue
+            out += Event(Clock.epoch(today, pr.end - 5), "خلصت فترة ${pr.name} وباقي ${undone.size}", undone.take(3).joinToString("، ") { it.baseTitle },
+                null, false, kind = "period", period = pr.key, open = "$CHECK_IN:" + undone.joinToString(",") { it.id })
         }
         return out
     }
@@ -314,10 +318,13 @@ object Alarms {
     }
 
     private const val POMO_ID = 4900
+    /** Page «شو خلّصت اليوم؟»; "checkin:<id>,<id>" asks about these tasks only. */
+    const val CHECK_IN = "checkin"
 
     /** Opens the app on a page (month / week / day planning). */
-    fun openPage(context: Context, page: String): PendingIntent = PendingIntent.getActivity(
-        context, 100 + page.hashCode().and(0xff), Intent(context, MainActivity::class.java).putExtra("open", page)
+    fun openPage(context: Context, page: String, notification: Int = 0): PendingIntent = PendingIntent.getActivity(
+        context, if (notification != 0) 20_000 + notification else 100 + page.hashCode().and(0xff),
+        Intent(context, MainActivity::class.java).putExtra("open", page).putExtra("notification", notification)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
@@ -360,8 +367,12 @@ object Alarms {
         val b = NotificationCompat.Builder(context, NOTE_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat).setContentTitle(title).setContentText(text)
             .setStyle(NotificationCompat.BigTextStyle().bigText(text))
-            .setAutoCancel(true).setContentIntent(if (open.isNotEmpty()) openPage(context, open) else openApp(context))
+            .setAutoCancel(true).setContentIntent(if (open.isNotEmpty()) openPage(context, open, id) else openApp(context))
         if (period.isNotEmpty()) {
+            // One task left: done right here. More: a list to tick, so nothing is marked that was not done.
+            val ids = open.removePrefix("$CHECK_IN:").split(',').filter { it.isNotBlank() }
+            if (open.startsWith("$CHECK_IN:") && ids.size == 1) b.addAction(0, "✓ خلصت", ActionReceiver.intent(context, ActionReceiver.DONE, ids[0], id))
+            else if (open.isNotEmpty()) b.addAction(0, "✓ علّم اللي خلص", openPage(context, open, id))
             b.addAction(0, "للفترة الجاية", ActionReceiver.intent(context, ActionReceiver.PERIOD_NEXT, period, id))
             b.addAction(0, "لبكرا", ActionReceiver.intent(context, ActionReceiver.PERIOD_TOMORROW, period, id))
         }
@@ -439,7 +450,7 @@ class AlarmReceiver : BroadcastReceiver() {
             runCatching { NotificationManagerCompat.from(context).cancelAll() }
             val pending = goAsync()
             Alarms.scope.launch {
-                try { Repository.get(context).refreshDay() } finally { pending.finish() }
+                try { Repository.get(context).refreshDay(); runCatching { AutoBackup.ifDue(context, Repository.get(context)) } } finally { pending.finish() }
             }
             return
         }
@@ -472,6 +483,12 @@ class ActionReceiver : BroadcastReceiver() {
         val task = intent.getStringExtra("task")
         val action = intent.action ?: return
         if (action == DISMISS || task == null) return
+        // In the widget the next task moves up into the same place: a double tap must not mark that one too.
+        if (action == DONE && id >= PlannerWidget.FIRST_ID) {
+            val at = android.os.SystemClock.elapsedRealtime()
+            if (at - lastWidgetDone < 1_500) return
+            lastWidgetDone = at
+        }
         val pending = goAsync()
         Alarms.scope.launch {
             try {
@@ -485,6 +502,7 @@ class ActionReceiver : BroadcastReceiver() {
                     PERIOD_TOMORROW -> repo.movePeriodTasks(task, toTomorrow = true)
                     TOGGLE -> repo.timer(task)
                     FINISH -> repo.finish(task)
+                    DONE -> repo.finishMany(listOf(task))
                 }
             } finally { pending.finish() }
         }
@@ -495,6 +513,9 @@ class ActionReceiver : BroadcastReceiver() {
         const val START = "com.imad.planner.START"
         const val TOGGLE = "com.imad.planner.TOGGLE"
         const val FINISH = "com.imad.planner.FINISH"
+        /** Marks as done only if still open (widget and period notification). */
+        const val DONE = "com.imad.planner.DONE"
+        @Volatile private var lastWidgetDone = -10_000L
         const val CLOSE_CARRY = "com.imad.planner.CLOSE_CARRY"
         const val CLOSE_SHUT = "com.imad.planner.CLOSE_SHUT"
         const val PERIOD_NEXT = "com.imad.planner.PERIOD_NEXT"

@@ -613,7 +613,7 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
                 SettingsRow("المهام", "السحب، العرض، المؤقت، الفواصل والتمارين") { section = "tasks" }
                 SettingsRow("الشكل", "الألوان، الحركة، النقاط، الرسوم أو القوائم") { section = "look" }
                 SettingsRow("التزامن مع الكمبيوتر", if (PhoneSync.owner(context) != null) "مربوط بحساب Google" else "مش مربوط") { section = "sync" }
-                Muted("الإصدار 0.43")
+                Muted("الإصدار 0.44")
             }
             "day" -> {
         Text("شكل اليوم", style = MaterialTheme.typography.titleMedium)
