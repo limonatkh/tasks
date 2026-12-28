@@ -89,5 +89,17 @@ private fun boardLinkCheck(repo: Repository, out: File) = runBlocking {
     check(today.getString("day") == Clock.today().toString() && today.getJSONArray("today").length() > 0) { "board export: $today" }
     check((0 until today.getJSONArray("tomorrow").length()).any { today.getJSONArray("tomorrow").getJSONObject(it).getString("title") == "Buy printer ink" }) { "board export misses tomorrow" }
     File(BoardLink.dir, "today.json").copyTo(File(out, "board-today.json"), overwrite = true)
+    // A line of a board list: sent twice stays one task; ticked, unticked, renamed and deleted from the board.
+    fun put(name: String, body: String) = File(inbox, "$name.json").writeText(body)
+    suspend fun line() = repo.store.allTasks().filter { it.id.startsWith("board:abc.") }
+    val now = Clock.today()
+    put("abc.1", """{"id":"abc.1","day":"$now","titles":["برغي"],"line":"abc"}"""); BoardLink.importInbox(repo)
+    put("abc.2", """{"id":"abc.2","day":"${now.plusDays(1)}","titles":["برغي"],"line":"abc"}"""); BoardLink.importInbox(repo)
+    check(line().size == 1 && line()[0].day == now.plusDays(1).toString()) { "board line sent twice: ${line()}" }
+    suspend fun op(o: String) { put("ops-1", """{"id":"ops-1","titles":[],"ops":[{"line":"abc",$o}]}"""); BoardLink.importInbox(repo) }
+    op("\"title\":\"برغي ٨\""); check(line()[0].title == "برغي ٨") { "board rename" }
+    op("\"done\":true"); check(line()[0].done) { "board tick" }
+    op("\"done\":false"); check(line()[0].open) { "board untick" }
+    op("\"remove\":true"); check(line().isEmpty()) { "board delete" }
     println("board link ok: imported $added, today ${today.getJSONArray("today").length()}, tomorrow ${today.getJSONArray("tomorrow").length()}")
 }

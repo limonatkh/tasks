@@ -11,6 +11,9 @@ import java.time.LocalDate
  * - `today.json` (written here): today's and tomorrow's tasks, for the board's «مهام اليوم» box.
  * - `inbox\*.json` (written by the board): {id, day: "tomorrow" | "today" | "yyyy-MM-dd", titles: [..]}.
  *   Each title becomes a task here; the file is deleted once imported. The phone gets them by the usual sync.
+ * - A line of one of the board's own lists comes as {id: "<line>.<day>", day, titles: [one], line}; at most one open task per
+ *   line, so a line sent again moves its task instead of adding one. Later changes come as {ops: [{line, done|remove|title}]}.
+ *   `v` in today.json tells the board that this version understands them.
  * Task ids are "board:<file id>:<n>", so a file read twice never adds a task twice.
  */
 object BoardLink {
@@ -33,6 +36,15 @@ object BoardLink {
             }
             val fileId = o.optString("id").ifBlank { f.nameWithoutExtension }
             val titles = o.optJSONArray("titles") ?: JSONArray()
+            o.optJSONArray("ops")?.let { ops -> for (i in 0 until ops.length()) ops.optJSONObject(i)?.let { runCatching { change(repo, it) } } }
+            val line = o.optString("line")
+            if (line.isNotBlank()) {
+                val same = ofLine(repo, line).firstOrNull { it.open }
+                if (same != null) {
+                    if (same.day < day.toString() && !same.running) repo.moveToDay(same.id, day)
+                    f.delete(); continue
+                }
+            }
             for (i in 0 until titles.length()) {
                 val title = titles.optString(i).trim().take(200)
                 if (title.isEmpty()) continue
@@ -44,6 +56,20 @@ object BoardLink {
             f.delete()
         }
         return added
+    }
+
+    private suspend fun ofLine(repo: Repository, line: String) = repo.store.allTasks().filter { it.id.startsWith("board:$line.") }.sortedByDescending { it.day }
+
+    /** A line already sent was ticked, unticked, renamed or deleted on the board. */
+    private suspend fun change(repo: Repository, op: JSONObject) {
+        val tasks = ofLine(repo, op.getString("line"))
+        val open = tasks.filter { it.open }
+        when {
+            op.has("done") && op.getBoolean("done") -> repo.finishMany(open.map { it.id })
+            op.has("done") -> if (open.isEmpty()) tasks.firstOrNull { it.done }?.let { repo.reopen(it.id) }
+            op.optBoolean("remove") -> open.filter { !it.running }.forEach { repo.delete(it.id) }
+            op.optString("title").isNotBlank() -> open.forEach { repo.save(it.copy(title = op.getString("title").trim().take(200))) }
+        }
     }
 
     /** Writes today.json when what it holds changed. */
@@ -61,7 +87,7 @@ object BoardLink {
                     .put("time", if (t.pinned && t.planned > 0) fmt12(Clock.minuteOfDay(t.planned)) else "")
             })
         }
-        val body = JSONObject().put("day", today.toString()).put("today", list(today)).put("tomorrow", list(today.plusDays(1)))
+        val body = JSONObject().put("v", 2).put("day", today.toString()).put("today", list(today)).put("tomorrow", list(today.plusDays(1)))
         val text = body.toString()
         if (text == lastExport) return
         dir.mkdirs()
