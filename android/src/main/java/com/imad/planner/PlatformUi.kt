@@ -126,7 +126,7 @@ val BodyFont = androidx.compose.ui.text.font.FontFamily(
  * Used for every sheet in the app, so they all open and close the same way.
  */
 @Composable
-fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+fun Sheet(title: String, close: () -> Unit, footer: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
     val calm = calmMotion()
     Dialog(onDismissRequest = close, properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Rtl) {
@@ -150,10 +150,12 @@ fun Sheet(title: String, close: () -> Unit, content: @Composable ColumnScope.() 
                             Box(Modifier.align(Alignment.Center).width(44.dp).heightIn(min = 5.dp, max = 5.dp).background(MaterialTheme.colorScheme.outlineVariant, RoundedCornerShape(3.dp)))
                             IconButton(onClick = close, modifier = Modifier.align(Alignment.CenterEnd)) { Icon(Icons.Filled.Close, contentDescription = "إغلاق") }
                         }
-                        Column(Modifier.verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Column(Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()).padding(start = 18.dp, end = 18.dp, bottom = 20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                             if (title.isNotBlank()) Text(title, style = MaterialTheme.typography.titleLarge)
                             content()
                         }
+                        // Always in sight, above the keyboard.
+                        if (footer != null) Box(Modifier.fillMaxWidth().padding(start = 18.dp, end = 18.dp, top = 8.dp, bottom = 12.dp)) { footer() }
                         }
                     }
                 }

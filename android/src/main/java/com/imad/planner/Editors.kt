@@ -160,7 +160,30 @@ fun TaskEditor(
     val m = digits(minutes).toIntOrNull() ?: 0
     val valid = Maths.valid(title, m) && applied == quick
 
-    Sheet(if (isNew) "إضافة مهمة" else "تفاصيل المهمة", close) {
+    val saveButton = @Composable {
+        Action(if (isNew) "حفظ المهمة" else "حفظ", {
+            if (saveTag != null && (routine != routineNow || color != colorNow)) saveTag(routine, color)
+            if (saveIcon != null && icon != (iconNow ?: "")) saveIcon(icon)
+            if (isNew && recurring) {
+                saveRule(
+                    Rule(
+                        title = title.trim(), minutes = m, everyHours = (digits(everyHours).toIntOrNull() ?: 24).coerceIn(1, 24 * 60), weekdays = weekdays, realHours = realHours && weekdays == 0,
+                        preferredMinute = pinnedMinute, pinned = pinnedMinute >= 0, priority = priority,
+                        interruptible = interruptible && category != "sport", kind = if (category == "sport") "training" else "task",
+                        anchorDay = today.toString(), category = category, sport = if (category == "sport") sport else 0, phases = phasesText(phases),
+                        atWork = atWork,
+                    )
+                )
+            } else save(
+                t.copy(
+                    title = quick?.title ?: title, period = if (isNew) period else t.period, minutes = m, day = day.toString(), priority = priority, interruptible = interruptible && category != "sport",
+                    pinned = pinnedMinute >= 0, planned = if (pinnedMinute >= 0) Clock.epoch(day, pinnedMinute) else (if (t.pinned) 0 else t.planned),
+                    category = category, sport = if (category == "sport") sport else 0, atWork = atWork,
+                ), asDefault, phases
+            )
+        }, Modifier.fillMaxWidth(), enabled = valid)
+    }
+    Sheet(if (isNew) "إضافة مهمة" else "تفاصيل المهمة", close, footer = if (isNew) saveButton else null) {
         if (isNew && watchList != null) Secondary("▶ قائمة مشاهدة يوتيوب", { close(); watchList() }, Modifier.fillMaxWidth())
         if (isNew) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !recurring, onClick = { recurring = false }, label = { Text("مرة وحدة") })
@@ -210,27 +233,7 @@ fun TaskEditor(
             Checkbox(checked = asDefault, onCheckedChange = { asDefault = it })
             Text("اجعل هذا التعديل هو الافتراضي", style = MaterialTheme.typography.bodyLarge)
         }
-        Action(if (isNew) "حفظ المهمة" else "حفظ", {
-            if (saveTag != null && (routine != routineNow || color != colorNow)) saveTag(routine, color)
-            if (saveIcon != null && icon != (iconNow ?: "")) saveIcon(icon)
-            if (isNew && recurring) {
-                saveRule(
-                    Rule(
-                        title = title.trim(), minutes = m, everyHours = (digits(everyHours).toIntOrNull() ?: 24).coerceIn(1, 24 * 60), weekdays = weekdays, realHours = realHours && weekdays == 0,
-                        preferredMinute = pinnedMinute, pinned = pinnedMinute >= 0, priority = priority,
-                        interruptible = interruptible && category != "sport", kind = if (category == "sport") "training" else "task",
-                        anchorDay = today.toString(), category = category, sport = if (category == "sport") sport else 0, phases = phasesText(phases),
-                        atWork = atWork,
-                    )
-                )
-            } else save(
-                t.copy(
-                    title = quick?.title ?: title, period = if (isNew) period else t.period, minutes = m, day = day.toString(), priority = priority, interruptible = interruptible && category != "sport",
-                    pinned = pinnedMinute >= 0, planned = if (pinnedMinute >= 0) Clock.epoch(day, pinnedMinute) else (if (t.pinned) 0 else t.planned),
-                    category = category, sport = if (category == "sport") sport else 0, atWork = atWork,
-                ), asDefault, phases
-            )
-        }, Modifier.fillMaxWidth(), enabled = valid)
+        if (!isNew) saveButton()
         if (!isNew && actions != null) {
             when {
                 !t.open -> Secondary("إعادة فتح المهمة", actions.reopen, Modifier.fillMaxWidth())
