@@ -9,6 +9,12 @@ They hold the decisions, the state, the design tokens and the open questions. Th
 - Explain your understanding before large work and wait for approval. Ask only for decisions that can't be undone.
 - After every stage: an honest report of what was really tested and what was not.
 
+## Nothing discussed gets lost (the owner's rule, 2026-12-28)
+
+- `docs/IDEAS.md` lists every suggestion and agreed detail (planner and Desktop Board). Write a new one there in the same turn it comes up, details included, before answering.
+- When the owner says «طبّق», «نفّذ» or «شو ضايل»: read that file first, show the numbered list of what will be built, then build all of it, not only the last topic.
+- After building: go through the list line by line against the code and report done / not done / not tested. Never drop or postpone an item silently.
+
 ## Hard rules
 
 - «ما تعدل اشي فتخرب اشي»: the phone app is used every day. Don't change behaviour that works.
