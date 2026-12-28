@@ -180,6 +180,7 @@ The user's answers to "Windows? / Google sign-in? / laptop only plans or does ev
   - Kept week (`committed`): at least 5 tasks in the week and ≥70% done. Only finished weeks count; the week starts on Friday, like the goals' weeks (`PlanMath.startOfWeek`; Saturday before 0.44).
   - Achievements (`Badge`): task counts (1, 10, 50, 100, 250, 500, 1000), domain hours (5, 10, 25, 50, 100, 250, 500), kept weeks (1, 4, 12, 26), goal quarters, personal records from `GoalLog`.
   - `earned()` lists newest first; `next()` sorts by `near` (how close).
+- **`QuickAdd.kt`** (0.45, computer 1.6.0): reads day, prayer period, clock time and length from the name of a new one-time task; pure, `QuickAddTest`.
 - **Other logic files:** `PlanMath.kt`, `Prayer.kt`, `Targets.kt`, `Extras.kt` (`Estimates.suggest`), `QuranLink.kt`, `QuranAudio.kt`, `Alarms.kt`, `Projection.kt`, `PlansJson.kt`.
 
 **Theme and shared UI**
