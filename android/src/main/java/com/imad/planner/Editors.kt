@@ -183,7 +183,7 @@ fun TaskEditor(
             )
         }, Modifier.fillMaxWidth(), enabled = valid)
     }
-    Sheet(if (isNew) "إضافة مهمة" else "تفاصيل المهمة", close, footer = if (isNew) saveButton else null) {
+    Sheet(if (isNew) "إضافة مهمة" else "تفاصيل المهمة", close, footer = saveButton) {
         if (isNew && watchList != null) Secondary("▶ قائمة مشاهدة يوتيوب", { close(); watchList() }, Modifier.fillMaxWidth())
         if (isNew) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = !recurring, onClick = { recurring = false }, label = { Text("مرة وحدة") })
@@ -233,7 +233,6 @@ fun TaskEditor(
             Checkbox(checked = asDefault, onCheckedChange = { asDefault = it })
             Text("اجعل هذا التعديل هو الافتراضي", style = MaterialTheme.typography.bodyLarge)
         }
-        if (!isNew) saveButton()
         if (!isNew && actions != null) {
             when {
                 !t.open -> Secondary("إعادة فتح المهمة", actions.reopen, Modifier.fillMaxWidth())

@@ -17,11 +17,11 @@ A install android/build/outputs/apk/release/app-release.apk; A shell pm grant $P
 A shell am start -n $P/.MainActivity; sleep 12; A shell am force-stop $P
 sql "update tasks set title='بكرا العصر ' || title where ruleId is not null"
 U=$(A shell stat -c %u /data/data/$P | tr -d '\r'); A shell "chown $U:$U /data/data/$P/databases/*"; A shell restorecon -R /data/data/$P/databases
-Q="select title, day, period, minutes, pinned, planned from tasks where state='planned' order by id"
+Q="select title, day, period, minutes, pinned, planned from tasks where state='planned' and title like '%قراءة%' order by id"
 sql "$Q" > shots/before.txt
 A shell am start -S -n $P/.MainActivity --es open menu; shot 01-menu 8
 [ -n "$(spot "text:مدة، مجموعة")" ] && tap "text:مدة، مجموعة" || tap "text:تعديل"; shot 02-edit 4
-A shell input swipe 540 1900 540 500 300; shot 03-edit-end 2
+A shell input swipe 540 1900 540 500 300; A shell input swipe 540 1900 540 300 200; A shell input swipe 540 1900 540 300 200; shot 03-edit-end 2
 tap "text:حفظ"; sleep 4; shot 04-saved 1
 sql "$Q" > shots/after.txt
 diff shots/before.txt shots/after.txt >> $R && echo "edit: unchanged after save" >> $R
