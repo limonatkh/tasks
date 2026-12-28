@@ -117,6 +117,7 @@ fun TaskEditor(
     save: (Task, Boolean, List<Int>) -> Unit, saveRule: (Rule) -> Unit, delete: () -> Unit, actions: TaskActions?,
     routineNow: Boolean = false, colorNow: Int = -1, saveTag: ((Boolean, Int) -> Unit)? = null,
     iconNow: String? = null, saveIcon: ((String) -> Unit)? = null, watchList: (() -> Unit)? = null,
+    periodsToday: List<Period> = emptyList(),
 ) {
     var routine by remember { mutableStateOf(routineNow) }
     var color by remember { mutableIntStateOf(colorNow) }
@@ -140,9 +141,24 @@ fun TaskEditor(
     var picking by remember { mutableStateOf(false) }
     var confirmDelete by remember { mutableStateOf(false) }
     val today = Clock.today()
+    var period by remember { mutableStateOf(t.period) }
+
+    // A new task typed the way it is said fills the day, time and length below. A field follows the text only when
+    // what the text says about it changes, so a choice made by hand stays.
+    var understand by remember { mutableStateOf(true) }
+    val parsed = remember(title, now / 60_000) { QuickAdd.parse(title, today, Clock.minuteOfDay(now), periodsToday) }
+    val quick = if (isNew && understand && !recurring && parsed.found) parsed else null
+    var applied by remember { mutableStateOf<QuickAdd.Parsed?>(null) }
+    androidx.compose.runtime.LaunchedEffect(quick) {
+        if (quick?.day != applied?.day) day = quick?.day ?: LocalDate.parse(t.day)
+        if (quick?.minutes != applied?.minutes) minutes = (quick?.minutes ?: t.minutes).toString()
+        if (quick?.minute != applied?.minute) pinnedMinute = quick?.minute ?: -1
+        if (quick?.period != applied?.period) period = quick?.period ?: t.period
+        applied = quick
+    }
 
     val m = digits(minutes).toIntOrNull() ?: 0
-    val valid = Maths.valid(title, m)
+    val valid = Maths.valid(title, m) && applied == quick
 
     Sheet(if (isNew) "إضافة مهمة" else "تفاصيل المهمة", close) {
         if (isNew && watchList != null) Secondary("▶ قائمة مشاهدة يوتيوب", { close(); watchList() }, Modifier.fillMaxWidth())
@@ -151,6 +167,7 @@ fun TaskEditor(
             FilterChip(selected = recurring, onClick = { recurring = true }, label = { Text("متكررة") })
         }
         Field(title, "اسم المهمة", { title = it })
+        if (isNew && !recurring) QuickAddNote(title, parsed, understand, today) { understand = it }
         Field(minutes, "المدة بالدقائق", { minutes = it }, numeric = true)
         Row(verticalAlignment = Alignment.CenterVertically) {
             ClockIcon(if (pinnedMinute >= 0) pinnedMinute else null, 22.dp)
@@ -161,6 +178,7 @@ fun TaskEditor(
         if (isNew && !recurring) Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilterChip(selected = day == today, onClick = { day = today }, label = { Text("اليوم") })
             FilterChip(selected = day == today.plusDays(1), onClick = { day = today.plusDays(1) }, label = { Text("بكرا") })
+            if (day != today && day != today.plusDays(1)) FilterChip(selected = true, onClick = {}, label = { Text(dayLabel(day)) })
         }
         CategoryPicker(category, sport) { c, sp -> category = c; sport = sp }
         if (isNew && recurring) RepeatPicker(everyHours, weekdays, { everyHours = it }, { weekdays = it }, recovery = category == "sport", realHours = realHours, setReal = { realHours = it })
@@ -207,7 +225,7 @@ fun TaskEditor(
                 )
             } else save(
                 t.copy(
-                    title = title, minutes = m, day = day.toString(), priority = priority, interruptible = interruptible && category != "sport",
+                    title = quick?.title ?: title, period = if (isNew) period else t.period, minutes = m, day = day.toString(), priority = priority, interruptible = interruptible && category != "sport",
                     pinned = pinnedMinute >= 0, planned = if (pinnedMinute >= 0) Clock.epoch(day, pinnedMinute) else (if (t.pinned) 0 else t.planned),
                     category = category, sport = if (category == "sport") sport else 0, atWork = atWork,
                 ), asDefault, phases
@@ -613,7 +631,7 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
                 SettingsRow("المهام", "السحب، العرض، المؤقت، الفواصل والتمارين") { section = "tasks" }
                 SettingsRow("الشكل", "الألوان، الحركة، النقاط، الرسوم أو القوائم") { section = "look" }
                 SettingsRow("التزامن مع الكمبيوتر", if (PhoneSync.owner(context) != null) "مربوط بحساب Google" else "مش مربوط") { section = "sync" }
-                Muted("الإصدار 0.44")
+                Muted("الإصدار 0.45")
             }
             "day" -> {
         Text("شكل اليوم", style = MaterialTheme.typography.titleMedium)

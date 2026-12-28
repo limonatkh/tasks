@@ -24,6 +24,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -158,7 +159,7 @@ private fun TimeRow(label: String, minute: Int, set: (Int) -> Unit) {
     }
 }
 
-object DesktopVersion { const val name = "1.5.2" }
+object DesktopVersion { const val name = "1.6.0" }
 
 // ---------------------------------------------------------------- Add / edit a task
 
@@ -168,16 +169,30 @@ object DesktopVersion { const val name = "1.5.2" }
 fun TaskEditor(t: Task?, d: Desk, act: (suspend () -> Unit) -> Unit, close: () -> Unit) {
     val repo = Repository.instance!!
     val s = d.settings
-    var title by remember { mutableStateOf(t?.title ?: "") }
+    var title by remember { mutableStateOf(t?.title ?: DeskNav.typed) }
     var minutes by remember { mutableStateOf((t?.minutes ?: 30).toString()) }
     var dayOffset by remember { mutableStateOf(t?.let { java.time.temporal.ChronoUnit.DAYS.between(d.today, LocalDate.parse(it.day)).toInt() } ?: 0) }
     var period by remember { mutableStateOf(t?.period ?: s.periodAt(d.today, Clock.minuteOfDay(d.now))) }
     var group by remember { mutableStateOf(t?.category ?: "other") }
     val day = d.today.plusDays(dayOffset.toLong())
+    // Typed the way it is said («بكرا العصر ...»): fills the choices below, as on the phone.
+    var understand by remember { mutableStateOf(true) }
+    val parsed = remember(title, d.now / 60_000) { QuickAdd.parse(title, d.today, Clock.minuteOfDay(d.now), if (s.prayerMode) s.periodsOn(d.today) else emptyList()) }
+    val quick = if (t == null && understand && parsed.found) parsed else null
+    var applied by remember { mutableStateOf<QuickAdd.Parsed?>(null) }
+    val firstPeriod = remember { period }
+    LaunchedEffect(quick) {
+        if (quick?.day != applied?.day) dayOffset = quick?.day?.let { java.time.temporal.ChronoUnit.DAYS.between(d.today, it).toInt() } ?: 0
+        if (quick?.minutes != applied?.minutes) minutes = (quick?.minutes ?: 30).toString()
+        if (quick?.period != applied?.period || quick?.minute != applied?.minute)
+            period = quick?.period ?: quick?.minute?.let { s.periodAt(quick.day ?: d.today, it) } ?: firstPeriod
+        applied = quick
+    }
     val mins = minutes.toIntOrNull() ?: 0
-    val ok = Maths.valid(title.trim(), mins)
+    val ok = Maths.valid(title.trim(), mins) && applied == quick
     Sheet(if (t == null) "مهمة جديدة" else "تعديل المهمة", close) {
         OutlinedTextField(title, { title = it }, label = { Text("الاسم") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        if (t == null) QuickAddNote(title, parsed, understand, d.today) { understand = it }
         OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, label = { Text("المدة بالدقائق") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Text("اليوم", style = MaterialTheme.typography.labelLarge)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -194,10 +209,12 @@ fun TaskEditor(t: Task?, d: Desk, act: (suspend () -> Unit) -> Unit, close: () -
         }
         Action(if (t == null) "أضف" else "احفظ", {
             val base = (t ?: Task(title = title.trim(), minutes = mins, day = day.toString()))
-            val task = base.copy(title = title.trim(), minutes = mins, day = day.toString(), period = period, category = group)
+            val clock = quick?.minute
+            val named = base.copy(title = quick?.title ?: title.trim(), minutes = mins, day = day.toString(), period = period, category = group)
+            val task = if (clock != null) named.copy(pinned = true, planned = Clock.epoch(day, clock)) else named
             act {
                 if (t == null) repo.saveNew(task, emptyList()) else repo.save(task)
-                if (task.period.isNotEmpty()) repo.assignPeriod(task.id, task.period)
+                if (task.period.isNotEmpty() && clock == null) repo.assignPeriod(task.id, task.period)
             }
             close()
         }, Modifier.fillMaxWidth(), enabled = ok)

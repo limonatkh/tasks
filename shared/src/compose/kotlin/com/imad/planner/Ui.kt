@@ -289,6 +289,23 @@ fun PlannerTheme(mono: Boolean = false, content: @Composable () -> Unit) {
 
 // Formatting (fmt12, timeLabel, durLabel, timerLabel) is in shared/ (Format.kt).
 
+/** Under the name of a new task: what was understood from it, and a way to keep it exactly as typed. */
+@Composable
+fun QuickAddNote(typed: String, parsed: QuickAdd.Parsed, on: Boolean, today: LocalDate, set: (Boolean) -> Unit) {
+    when {
+        typed.isBlank() -> Muted("اكتبها زي ما بتحكيها: «بكرا العصر اتصل بأحمد 20 دقيقة»")
+        parsed.found -> Column(
+            Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.primaryContainer, RoundedCornerShape(16.dp)).padding(horizontal = 12.dp, vertical = 8.dp),
+        ) {
+            if (on) {
+                Text("فهمت: ${parsed.label(today)}", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
+                Text("الاسم: ${parsed.title}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            } else Text("الاسم زي ما كتبته.", style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onPrimaryContainer)
+            androidx.compose.material3.TextButton(onClick = { set(!on) }) { Text(if (on) "لا، خليها زي ما كتبتها" else "رجّع الفهم التلقائي") }
+        }
+    }
+}
+
 /** Accepts Arabic-Indic digits and the Arabic decimal separator in number fields. */
 fun digits(s: String): String = s.map { c ->
     when {

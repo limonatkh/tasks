@@ -340,6 +340,8 @@ object Loaded { @Volatile var done = false }
 object DeskNav {
     val editor = androidx.compose.runtime.mutableStateOf<Task?>(null)
     val creating = androidx.compose.runtime.mutableStateOf(false)
+    /** A name already typed in the new-task panel (screen shots only). */
+    var typed = ""
     val settings = androidx.compose.runtime.mutableStateOf(false)
     val goal = androidx.compose.runtime.mutableStateOf<Goal?>(null)
     val creatingGoal = androidx.compose.runtime.mutableStateOf(false)

@@ -66,6 +66,10 @@ They hold the decisions, the state, the design tokens and the open questions. Th
 - The week is Friday to Thursday everywhere (`Targets.weekStart`).
 - `AutoBackup.kt`: weekly file in Downloads/SmartLifePlanner, keeps 4. `AdhanJob.kt`: fetches a missing adhan when internet is back. Prayer times retry after 30 min when the fetch failed.
 
+## Typed tasks (0.45, computer 1.6.0)
+
+- `QuickAdd.kt` (shared, `QuickAddTest`): day, period, clock time and length from the name of a new task («بكرا العصر اتصل بأحمد 20 دقيقة»). What was understood is shown (`QuickAddNote`) and can be turned off; words after «سورة», «صلاة», «تمرين»... stay in the name. Emulator routes `add` and `add:<text>`. Repeating tasks and the board's inbox don't use it.
+
 ## Desktop Board link (computer 1.5.0, board 0.3.0)
 
 - The Desktop Board (separate project C:\projects\DesktopBoard, no git) talks to the computer app through `%USERPROFILE%\.desktop-board\planner-link`, no cloud.

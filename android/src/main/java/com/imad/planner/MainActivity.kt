@@ -438,6 +438,8 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
             route == "watch" -> watchNew = true
             route == "ig" -> { tab = 3; igOpen = true }
             route == "goal" -> newGoal = true
+            route == "add" -> creating = emptyTaskOf(Clock.today())
+            route.startsWith("add:") -> creating = emptyTaskOf(Clock.today()).copy(title = route.removePrefix("add:").take(200))
             // Used when checking the app on the emulator.
             route == "menu" -> menuFor = repo.store.tasksOn(Clock.today().toString()).firstOrNull { it.open && it.ruleId != null }
             route == "postpone" -> postponeFor = repo.store.tasksOn(Clock.today().toString()).firstOrNull { it.open && it.ruleId != null }
@@ -528,7 +530,7 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
     )
 
     val today = snap.today
-    val emptyTask = { day: LocalDate -> Task(title = "", minutes = 30, day = day.toString()) }
+    val emptyTask = ::emptyTaskOf
 
     val tabNames = listOf("اليوم", "التخطيط", "الأهداف", "المراجعة")
     Scaffold(
@@ -614,9 +616,16 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
     creating?.let { t ->
         TaskEditor(t, isNew = true, rule = null, now = now,
             close = { creating = null },
-            save = { task, _, phases -> act { repo.saveNew(task, phases); creating = null } },
+            save = { task, _, phases ->
+                act {
+                    repo.saveNew(task, phases)
+                    // As on the computer: the task takes its place in the prayer period.
+                    if (task.period.isNotEmpty() && !task.pinned) repo.assignPeriod(task.id, task.period)
+                    creating = null
+                }
+            },
             saveRule = { r -> act { repo.saveRule(r); creating = null } },
-            delete = { creating = null }, actions = null, watchList = { watchNew = true })
+            delete = { creating = null }, actions = null, watchList = { watchNew = true }, periodsToday = if (snap.settings.prayerMode) snap.settings.periodsOn(today) else emptyList())
     }
     ruleEditor?.let { r ->
         RuleEditor(r, close = { ruleEditor = null },
@@ -780,6 +789,8 @@ fun Planner(repo: Repository, route: String? = null, routeDone: () -> Unit = {})
         }
     }
 }
+
+private fun emptyTaskOf(day: LocalDate) = Task(title = "", minutes = 30, day = day.toString())
 
 // ---------------- Today: the current task, alone ----------------
 
