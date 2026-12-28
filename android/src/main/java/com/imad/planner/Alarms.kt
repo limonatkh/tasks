@@ -450,7 +450,7 @@ class AlarmReceiver : BroadcastReceiver() {
             runCatching { NotificationManagerCompat.from(context).cancelAll() }
             val pending = goAsync()
             Alarms.scope.launch {
-                try { Repository.get(context).refreshDay(); runCatching { AutoBackup.ifDue(context, Repository.get(context)) } } finally { pending.finish() }
+                try { Repository.get(context).refreshDay(); runCatching { AutoBackup.ifDue(context, Repository.get(context)) }; Wall.settle(context) } finally { pending.finish() }
             }
             return
         }
@@ -504,6 +504,7 @@ class ActionReceiver : BroadcastReceiver() {
                     FINISH -> repo.finish(task)
                     DONE -> repo.finishMany(listOf(task))
                 }
+                Wall.settle(context)
             } finally { pending.finish() }
         }
     }
@@ -536,7 +537,7 @@ class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val pending = goAsync()
         Alarms.scope.launch {
-            try { Repository.get(context).refreshDay() } finally { pending.finish() }
+            try { Repository.get(context).refreshDay(); Wall.settle(context) } finally { pending.finish() }
         }
     }
 }

@@ -26,6 +26,7 @@ class PlannerWidget : AppWidgetProvider() {
         )
 
         fun update(context: Context, todays: List<Task>, s: Settings) {
+            Wall.request(context) // the wallpaper shows the same tasks
             val manager = AppWidgetManager.getInstance(context)
             val ids = runCatching { manager.getAppWidgetIds(ComponentName(context, PlannerWidget::class.java)) }.getOrNull() ?: return
             if (ids.isEmpty()) return

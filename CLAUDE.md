@@ -70,6 +70,12 @@ They hold the decisions, the state, the design tokens and the open questions. Th
 
 - `QuickAdd.kt` (shared, `QuickAddTest`): day, period, clock time and length from the name of a new task («بكرا العصر اتصل بأحمد 20 دقيقة»). What was understood is shown (`QuickAddNote`) and can be turned off; words after «سورة», «صلاة», «تمرين»... stay in the name. Emulator routes `add` and `add:<text>`. Repeating tasks and the board's inbox don't use it.
 
+## Phone wallpaper (0.46)
+
+- `Wall.kt` + `WallUi.kt` + `WallPlan.kt` (shared, `WallPlanTest`): today's tasks drawn on the lock and/or home wallpaper. Off by default; prefs file `wall` (this phone only). Set only while the app is not on screen (`Wall.request`, `Wall.settle` in receivers and jobs) and only when the drawn content changed.
+- Android does not let an app read the current wallpaper, so the user is told before the first change. A screen whose wallpaper id is no longer ours was changed by the user: it is switched off, never covered.
+- `SyncJob`: hourly sync, only while the wallpaper is on and a Google account is linked. Settings route: `settings:wall`.
+
 ## Desktop Board link (computer 1.5.0, board 0.3.0)
 
 - The Desktop Board (separate project C:\projects\DesktopBoard, no git) talks to the computer app through `%USERPROFILE%\.desktop-board\planner-link`, no cloud.

@@ -129,6 +129,11 @@ class MainActivity : ComponentActivity() {
         intent.removeExtra("open"); intent.removeExtra("startQuran")
     }
 
+    override fun onStart() { super.onStart(); Wall.inApp = true }
+
+    /** The wallpaper waits for the app to be left. */
+    override fun onStop() { super.onStop(); Wall.inApp = false; Wall.request(this) }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         readRoute(intent)

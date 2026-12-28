@@ -619,7 +619,7 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
             TextButton(onClick = { pick = key }) { Text("تغيير") }
         }
     }
-    val titles = mapOf("day" to "يومي", "tasks" to "المهام", "look" to "الشكل", "sync" to "التزامن مع الكمبيوتر")
+    val titles = mapOf("day" to "يومي", "tasks" to "المهام", "look" to "الشكل", "wall" to "خلفية الجوال", "sync" to "التزامن مع الكمبيوتر")
     Sheet(titles[section] ?: "الإعدادات", close) {
         if (section != null) {
             TextButton(onClick = { section = null }) { Text("→ كل الإعدادات") }
@@ -632,8 +632,9 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
                 SettingsRow("يومي", "الصحوة ${fmt12(s.dayStart)} · النوم ${fmt12(s.dayEnd)} · " + (if (s.prayerMode) "حسب الصلاة" else "حسب الساعات")) { section = "day" }
                 SettingsRow("المهام", "السحب، العرض، المؤقت، الفواصل والتمارين") { section = "tasks" }
                 SettingsRow("الشكل", "الألوان، الحركة، النقاط، الرسوم أو القوائم") { section = "look" }
+                SettingsRow("خلفية الجوال", Wall.where(context).let { if (it == 0) "مهام اليوم على شاشة القفل أو الرئيسية" else "شغّالة على " + (when (it) { Wall.LOCK -> "شاشة القفل"; Wall.HOME -> "الشاشة الرئيسية"; else -> "الشاشتين" }) }) { section = "wall" }
                 SettingsRow("التزامن مع الكمبيوتر", if (PhoneSync.owner(context) != null) "مربوط بحساب Google" else "مش مربوط") { section = "sync" }
-                Muted("الإصدار 0.45")
+                Muted("الإصدار 0.46")
             }
             "day" -> {
         Text("شكل اليوم", style = MaterialTheme.typography.titleMedium)
@@ -707,6 +708,7 @@ fun SettingsDialog(s: Settings, close: () -> Unit, set: (String, String) -> Unit
         Field(gap, "فاصل بين المهام (دقائق)", { gap = it; digits(it).toIntOrNull()?.let { v -> if (v in 0..120) set("gap", v.toString()) } }, numeric = true)
         Field(extend, "مدة التمديد (دقائق)", { extend = it; digits(it).toIntOrNull()?.let { v -> if (v in 1..240) set("extend", v.toString()) } }, numeric = true)
             }
+            "wall" -> WallSection()
             "look" -> {
         val theme = LocalThemeChoice.current
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
