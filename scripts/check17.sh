@@ -27,12 +27,13 @@ say off by default: nothing set; leave 5; A shell cat /data/data/$P/shared_prefs
 go settings; shot 01-settings 6; go settings:wall; shot 02-off 7
 tap "text:الثنتين"; shot 03-ask 2; tap "text:غيّرها"; shot 04-on 3
 leave; say both on; prefs; walls 1-on
-A shell input keyevent 26; sleep 2; A shell input keyevent 26; shot 05-lockscreen 3; A shell wm dismiss-keyguard
+A shell locksettings set-disabled false; A shell input keyevent KEYCODE_SLEEP; sleep 4; A shell input keyevent KEYCODE_WAKEUP; shot 05-lockscreen 4; A shell wm dismiss-keyguard; sleep 2; leave 3
 ID=$(sql "select id from tasks where state='planned' order by planned limit 1"); say tick $ID
-A shell am force-stop com.android.settings
+front() { A shell dumpsys window | grep mCurrentFocus | tr -d "\r" >> $R; }
+front
 A shell "am broadcast -n $P/.ActionReceiver -a $P.DONE --es task '$ID' --ei notification 1" ; sleep 8
-sql "select count(*) from tasks where state='done'" >> $R; walls 2-ticked
-say new day; A shell "date $(A shell date +%m%d | tr -d '\r')2359$(A shell date +%Y | tr -d '\r').40"; sleep 100; A shell date >> $R; prefs; walls 3-newday
+front; sql "select count(*) from tasks where state='done'" >> $R; walls 2-ticked
+say new day; A shell "date $(A shell date +%m%d | tr -d '\r')2359$(A shell date +%Y | tr -d '\r').40"; sleep 120; A shell date >> $R; front; prefs; walls 3-newday
 say the user put another wallpaper; A shell am force-stop $P; A shell "sed -i 's/name=\"id2\" value=\"[0-9]*\"/name=\"id2\" value=\"999999\"/' /data/data/$P/shared_prefs/wall.xml"
 go; sleep 7; leave; prefs; go settings:wall; shot 06-own 7
 A push shots/02-off.png /sdcard/Pictures/test.png; A shell content call --uri content://media --method scan_volume --arg external_primary; sleep 2

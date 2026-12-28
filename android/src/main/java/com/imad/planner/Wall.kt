@@ -199,7 +199,7 @@ object Wall {
         val page = WallPlan.page(tasks, periods(s, day), fit)
         val rows = page.lines.size + if (page.more > 0) 1 else 0
         val panel = RectF(left, top, right, top + head + (if (rows == 0) 0f else rows * row) + pad * .7f)
-        fill.color = if (own != null) 0xB30D1538.toInt() else 0x33000000
+        fill.color = if (own != null) 0xCC0D1538.toInt() else 0x33000000
         cv.drawRoundRect(panel, 48 * u, 48 * u, fill)
 
         val bold = ResourcesCompat.getFont(c, R.font.baloo_bold) ?: Typeface.DEFAULT_BOLD
